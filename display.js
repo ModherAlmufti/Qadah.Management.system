@@ -204,7 +204,7 @@
         <span class="h" aria-label="اسحب لتغيير الترتيب" title="اسحب">⠿</span>
         <span class="n">${i+1}</span>
         <img src="${esc(img(p))}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">
-        <div class="t"><b>${esc(p.name_ar)}${inBanner(p.id)?'<span class="qd-ban">في الشريط</span>':''}</b><small>صنف ${p.code||''} · ${(+p.price||0).toLocaleString('en-US')} د.ع</small></div>
+        <div class="t"><b>${esc(p.name_ar)}${inBanner(p.id)?'<span class="qd-ban">في الشريط</span>':''}</b><small>صنف ${esc(p.code)} · ${(+p.price||0).toLocaleString('en-US')} د.ع</small></div>
         <div class="mv"><button type="button" class="far" data-m="top" ${i===0?'disabled':''} title="إلى البداية">⤒</button>
           <button type="button" data-m="up" ${i===0?'disabled':''} title="أعلى">▲</button>
           <button type="button" data-m="down" ${i===list.length-1?'disabled':''} title="أسفل">▼</button>

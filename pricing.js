@@ -21,7 +21,7 @@
   'use strict';
 
   var STEP = 500;
-  var XLSX_URL = 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';
+  var XLSX_URL = 'xlsx-0.18.5.full.min.js';   // نسخة محلية مثبّتة (بدل CDN)
 
   var sb = null, root = null, opts = null, mounted = false;
   var S = { rows: [], byId: {}, q: '', view: 'live', saving: false, msg: null };
@@ -33,6 +33,14 @@
     });
   }
   function fmt(n) { return Number(n || 0).toLocaleString('en-US'); }
+  /* CSV formula injection (ADM-6): a value starting with = + - @ is opened by Excel as a formula.
+     Prefix ' except for numbers and phone-like values (digits, spaces, ( ) . - only). */
+  function csvSafe(v) {
+    if (v == null) return '';
+    if (typeof v === 'number') return String(v);
+    var t = String(v);
+    return (/^[=+\-@\t\r]/.test(t) && !/^[+-]?\d[\d\s().-]*$/.test(t)) ? "'" + t : t;
+  }
   function roundTo(n, step) { return Math.round(n / step) * step; }
   /* Arabic-Indic digits, thousands separators, spaces and % are removed */
   function norm(v) {
@@ -256,7 +264,7 @@
     } catch (e) {
       /* offline or CDN blocked: fall back to CSV (opens in Excel) */
       var lines = [HEAD].concat(rows).map(function (row) {
-        return row.map(function (v) { v = v == null ? '' : String(v); return '"' + v.replace(/"/g, '""') + '"'; }).join(',');
+        return row.map(function (v) { v = csvSafe(v); return '"' + v.replace(/"/g, '""') + '"'; }).join(',');
       });
       download(new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' }), today() + '_catalog_prices.csv');
       setMsg('ok', 'تعذّر تحميل مكتبة Excel، فنُزّل الملف بصيغة CSV (يفتح في Excel).');

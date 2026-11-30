@@ -362,7 +362,7 @@
 <!-- print sheet: filled by JS right before window.print(), shown only when printing -->
 <div id="printArea" dir="rtl"></div>
 
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="supabase-2.119.0.umd.js"></script>
 <script>
 /* ============================================================
    CONFIG — paste the publishable (anon) key, same one used by
@@ -537,7 +537,7 @@ function renderOrder(o){
   const h = o.head;
   const locked = LOCKED.includes(h.order_status);
   const delivery =
-    'التسليم: <b>'+ (h.delivery_date || "غير محدّد") +'</b>' +
+    'التسليم: <b>'+ escapeHtml(h.delivery_date || "غير محدّد") +'</b>' +
     (h.delivery_slot ? ' · '+escapeHtml(h.delivery_slot) : '');
 
   const linesHtml = o.lines.map(l => renderLine(l, locked)).join("");
@@ -558,15 +558,15 @@ function renderOrder(o){
   }
 
   return (
-    '<div class="order" data-order="'+h.order_id+'">'+
+    '<div class="order" data-order="'+idq(h.order_id)+'">'+
       '<div class="order-head">'+
         '<span class="order-code">'+escapeHtml(h.order_code || "")+'</span>'+
         '<span class="spacer"></span>'+
         (isPrintable(o)
-          ? '<button class="btn ghost small" onclick="printOrders([\''+h.order_id+'\'])">🖨 طباعة</button>'
+          ? '<button class="btn ghost small" onclick="printOrders([\''+idq(h.order_id)+'\'])">🖨 طباعة</button>'
           : '')+
         '<span class="obadge '+orderBadgeClass(h.order_status)+'">'+
-          (ORDER_STATUS_AR[h.order_status] || h.order_status)+'</span>'+
+          escapeHtml(ORDER_STATUS_AR[h.order_status] || h.order_status)+'</span>'+
         '<div class="delivery">'+delivery+'</div>'+
       '</div>'+
       detailsHtml(h.order_id)+
@@ -631,13 +631,13 @@ function detailsHtml(orderId){
 
 function bulkBtn(orderId, from, to, label){
   return '<div class="order-foot"><button class="btn wide small" '+
-    'onclick="advanceAll(\''+orderId+'\',\''+from+'\',\''+to+'\')">'+label+'</button></div>';
+    'onclick="advanceAll(\''+idq(orderId)+'\',\''+idq(from)+'\',\''+idq(to)+'\')">'+escapeHtml(label)+'</button></div>';
 }
 
 function renderLine(l, locked){
   const st = l.supplier_status;
-  const chip = '<span class="sbadge '+st+'">'+(SUPPLIER_STATUS_AR[st] || st)+'</span>';
-  const lid = l.line_id;
+  const chip = '<span class="sbadge '+escapeHtml(st)+'">'+escapeHtml(SUPPLIER_STATUS_AR[st] || st)+'</span>';
+  const lid = idq(l.line_id);
 
   // stage-appropriate action buttons; terminal/locked lines show the chip only
   let actions = "";
@@ -662,8 +662,9 @@ function renderLine(l, locked){
     }
   }
 
-  const thumb = l.image_url
-    ? '<img class="thumb" src="'+escapeHtml(l.image_url)+'" alt="" loading="lazy" '+
+  const imgOk = safeImgUrl(l.image_url);
+  const thumb = imgOk
+    ? '<img class="thumb" src="'+escapeHtml(imgOk)+'" alt="" loading="lazy" '+
       'onerror="this.replaceWith(Object.assign(document.createElement(\'span\'),{className:\'thumb-x\',textContent:\'✿\'}))">'
     : '<span class="thumb-x">✿</span>';
 
@@ -671,7 +672,7 @@ function renderLine(l, locked){
     '<div class="line">'+
       thumb+
       '<span class="pname grow">'+escapeHtml(l.product_name || "")+'</span>'+
-      '<span class="qty">×'+ (l.quantity ?? 1) +'</span>'+
+      '<span class="qty">×'+ (Number(l.quantity)||1) +'</span>'+
       chip+
       actions+
     '</div>'
@@ -770,7 +771,7 @@ function giftSlipHtml(orderId){
 function slipHtml(o, stamp){
   const h = o.head;
   const lines = liveLines(o);
-  const pieces = lines.reduce((s,l) => s + (l.quantity ?? 1), 0);
+  const pieces = lines.reduce((s,l) => s + (Number(l.quantity)||1), 0);
   const d = fmtDate(h.delivery_date);
   const when = d
     ? weekdayAr(h.delivery_date) + ' <bdi dir="ltr">' + d + '</bdi>'
@@ -781,7 +782,7 @@ function slipHtml(o, stamp){
   const rows = lines.map(l =>
     '<tr><td class="ck"><span class="box"></span></td>'+
     '<td>' + escapeHtml(l.product_name || "") + '</td>'+
-    '<td class="q">' + (l.quantity ?? 1) + '</td></tr>'
+    '<td class="q">' + (Number(l.quantity)||1) + '</td></tr>'
   ).join("");
 
   return (
@@ -880,8 +881,17 @@ document.addEventListener("visibilitychange", ()=>{
    UTIL + SESSION RESTORE
    ============================================================ */
 function escapeHtml(s){
-  return String(s).replace(/[&<>"']/g, c =>
-    ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+  return String(s == null ? "" : s).replace(/[&<>"'`]/g, c =>
+    ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;","`":"&#96;" }[c]));
+}
+// ids that go inside onclick / data-* : letters, digits, - and _ only (a normal UUID is unchanged)
+function idq(v){ return String(v == null ? "" : v).replace(/[^A-Za-z0-9_-]/g, ""); }
+// product image from the database (editors and suppliers control it): https or a relative path only
+function safeImgUrl(u){
+  const v = String(u == null ? "" : u).trim();
+  if (/^https:\/\/[^\s"'<>`\\]+$/i.test(v)) return v;
+  if (/^[A-Za-z0-9][A-Za-z0-9\/_.-]*$/.test(v)) return v;
+  return "";
 }
 
 /* ============================================================
@@ -900,7 +910,8 @@ el("resetForm").addEventListener("submit", async (e)=>{
   const errBox = el("resetError");
   errBox.classList.add("hidden");
   const fail = t => { errBox.textContent = t; errBox.classList.remove("hidden"); };
-  if (p1.length < 8) return fail("كلمة المرور لازم تكون 8 أحرف على الأقل.");
+  if (p1.length < 12) return fail("كلمة المرور لازم تكون 12 حرفاً على الأقل.");
+  if (!/[A-Za-z]/.test(p1) || !/\d/.test(p1)) return fail("لازم تحتوي على حرف إنجليزي ورقم واحد على الأقل.");
   if (p1 !== p2) return fail("كلمتا المرور غير متطابقتين.");
 
   const btn = el("resetBtn");

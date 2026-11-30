@@ -472,7 +472,12 @@
   }
 
   /* ---------- CSV (opens in Google Sheets / Excel with Arabic intact) ---------- */
-  function csvCell(v) { var s = String(v == null ? '' : v); return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }
+  /* CSV formula injection (ADM-6): prefix ' on values that start with = + - @ (numbers and phone-like values stay as they are) */
+  function csvCell(v) {
+    var s = v == null ? '' : (typeof v === 'number' ? String(v) : String(v));
+    if (typeof v !== 'number' && /^[=+\-@\t\r]/.test(s) && !/^[+-]?\d[\d\s().-]*$/.test(s)) s = "'" + s;
+    return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+  }
   function download(name, rows) {
     var csv = '﻿' + rows.map(function (r) { return r.map(csvCell).join(','); }).join('\r\n');
     var a = document.createElement('a');

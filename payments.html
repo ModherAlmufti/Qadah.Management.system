@@ -76,7 +76,7 @@
 </main>
 <div class="toast" id="toast"></div>
 
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="supabase-2.119.0.umd.js"></script>
 <script>
 const SUPABASE_URL = "https://tsqkqoibfxachknfmzjj.supabase.co";
 const SUPABASE_KEY = "sb_publishable_JyCAQnMnltVq9nESIZjNew_St2FI6Ch";
@@ -123,9 +123,9 @@ function render(){
       <td>${Number(r.refunded_amount) > 0 ? fmt(r.refunded_amount) : '<span class="muted">-</span>'}</td>
       <td class="ltr" style="font-size:12px">${esc(r.payment_id || "-")}</td>
       <td><div class="acts">
-        <button class="btn ghost" data-a="status" data-id="${r.id}" ${r.payment_id ? "" : "disabled"}>تحقق</button>
-        <button class="btn" data-a="refund" data-id="${r.id}" data-rem="${remaining}" ${paid && remaining > 0 ? "" : "disabled"}>استرجاع</button>
-        <button class="btn bad" data-a="cancel" data-id="${r.id}" ${r.payment_id && !r.canceled && !(Number(r.refunded_amount) > 0) ? "" : "disabled"}>إلغاء</button>
+        <button class="btn ghost" data-a="status" data-id="${esc(r.id)}" ${r.payment_id ? "" : "disabled"}>تحقق</button>
+        <button class="btn" data-a="refund" data-id="${esc(r.id)}" data-rem="${Number(remaining) || 0}" ${paid && remaining > 0 ? "" : "disabled"}>استرجاع</button>
+        <button class="btn bad" data-a="cancel" data-id="${esc(r.id)}" ${r.payment_id && !r.canceled && !(Number(r.refunded_amount) > 0) ? "" : "disabled"}>إلغاء</button>
       </div>${ops ? `<div class="ops">${ops}</div>` : ""}</td>
     </tr>`;
   }).join("");

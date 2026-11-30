@@ -455,6 +455,16 @@
       <div class="hint" id="ord_moveHint"></div>
     </div>
 
+    <!-- تصحيح الحالة: للمدير فقط. يستدعي admin_correct_order_status (يسمح بالرجوع للخلف ومن مُسلَّم أو ملغى) -->
+    <div class="cost-box hidden" id="ord_fixBox" style="background:#fff9ee;border-color:#ead8b3">
+      <div class="tagline" style="color:var(--accent)">⟲ تصحيح حالة الطلب (مدير فقط)</div>
+      <div class="move-row">
+        <select id="ord_fixStatus" style="flex:1;min-width:160px"></select>
+        <button class="btn btn-ghost" id="ord_fixBtn" onclick="correctOrderStatus()">تصحيح</button>
+      </div>
+      <div class="hint">لإصلاح خطأ (طلب انتقل لمرحلة أبعد من اللازم، أو أُلغي بالغلط). يُسجَّل التصحيح باسمك في السجل الزمني.</div>
+    </div>
+
     <div>
       <h3 style="font-size:15px;color:var(--accent);margin-bottom:6px">السجل الزمني</h3>
       <div id="ord_durations"></div>
@@ -533,7 +543,7 @@
 <div class="overlay" id="resetModal" style="z-index:200"><div class="modal" style="max-width:420px">
   <div class="modal-head"><h2>تعيين كلمة مرور جديدة</h2></div>
   <div class="modal-body">
-    <div class="field"><label>كلمة المرور الجديدة</label><input id="rs_pass" type="password" autocomplete="new-password" placeholder="8 أحرف على الأقل"></div>
+    <div class="field"><label>كلمة المرور الجديدة</label><input id="rs_pass" type="password" autocomplete="new-password" placeholder="12 حرفاً على الأقل، حروف إنجليزية وأرقام"></div>
     <div class="field"><label>تأكيد كلمة المرور</label><input id="rs_pass2" type="password" autocomplete="new-password" onkeydown="if(event.key==='Enter')saveNewPassword()"></div>
     <div class="login-msg err" id="rs_msg"></div>
   </div>
@@ -542,7 +552,7 @@
 
 <div class="toast" id="toast"></div>
 
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="supabase-2.119.0.umd.js"></script>
 <script src="finance.js"></script>
 <script src="gallery.js"></script>
 <script src="delivery.js"></script>
@@ -594,7 +604,33 @@ const isSupplier=()=>ROLE==='supplier';
 
 const fmt=n=>Number(n||0).toLocaleString('en-US');
 function toast(m){const t=document.getElementById('toast');t.textContent=m;t.classList.add('show');clearTimeout(t._t);t._t=setTimeout(()=>t.classList.remove('show'),2600);}
-function esc(s){return (s==null?'':String(s)).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));}
+function esc(s){return (s==null?'':String(s)).replace(/[&<>"'`]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;','`':'&#96;'}[c]));}
+/* معرّف يدخل داخل onclick أو data-*: حروف وأرقام وشرطات فقط (الـ UUID السليم لا يتغيّر) */
+function idq(v){return String(v==null?'':v).replace(/[^A-Za-z0-9_-]/g,'');}
+/* رابط صورة جاي من القاعدة (يتحكم به المحرر والمورد). يُقبل فقط: https، أو مسار نسبي، أو data:image نقطي.
+   أي قيمة غيرها تصير الصورة البديلة. الناتج مُرمَّز وجاهز للوضع داخل src="..." */
+function imgSrc(u){
+  const v=(u==null?'':String(u)).trim();
+  if(!v||v===PLACEHOLDER)return esc(PLACEHOLDER);
+  if(/^https:\/\/[^\s"'<>`\\]+$/i.test(v))return esc(v);
+  if(/^[A-Za-z0-9][A-Za-z0-9\/_.-]*$/.test(v))return esc(v);
+  if(/^data:image\/(png|jpe?g|webp|gif);base64,[A-Za-z0-9+\/=]+$/.test(v))return esc(v);
+  return esc(PLACEHOLDER);
+}
+function imgFallback(el){el.onerror=null;el.src=PLACEHOLDER;}
+/* رسائل أخطاء الدوال بعد G1 بالعربي */
+function orderErrAr(m){
+  m=String(m||'');
+  if(/status can only move forward/i.test(m))return 'الحالة تتحرك للأمام فقط. للتراجع استخدم "تصحيح الحالة" (للمدير).';
+  if(/its status is final/i.test(m))return 'الطلب منتهٍ (مُسلَّم أو ملغى) ولا تتغير حالته. للتصحيح استخدم "تصحيح الحالة" (للمدير).';
+  if(/not authorized: admin only/i.test(m))return 'التصحيح للمدير فقط.';
+  if(/not authorized/i.test(m)||/permission denied/i.test(m))return 'لا تملك صلاحية هذا الإجراء. سجّل الخروج ثم ادخل من جديد وجرّب مرة ثانية.';
+  if(/order not found/i.test(m))return 'الطلب غير موجود.';
+  if(/paid or refunded/i.test(m))return 'لا يمكن تغيير رسوم طلب مدفوع أو مُسترجع.';
+  if(/above the allowed maximum/i.test(m))return 'الرسوم أعلى من الحد المسموح (50000).';
+  if(/delivered or cancelled/i.test(m))return 'لا يمكن تغيير رسوم طلب مُسلَّم أو ملغى.';
+  return m;
+}
 function setMsg(t,ok){const m=document.getElementById('lg_msg');m.textContent=t;m.className='login-msg '+(ok?'ok':'err');}
 function close_(id){document.getElementById(id).classList.remove('show');}
 /* الانواع تُدار من جدول product_categories (categories.js)؛ CATS احتياط فقط */
@@ -655,7 +691,8 @@ async function saveNewPassword(){
   const p1=document.getElementById('rs_pass').value, p2=document.getElementById('rs_pass2').value;
   const msg=document.getElementById('rs_msg');
   msg.className='login-msg err';
-  if(p1.length<8){msg.textContent='كلمة المرور لازم تكون 8 أحرف على الأقل';return;}
+  if(p1.length<12){msg.textContent='كلمة المرور لازم تكون 12 حرفاً على الأقل';return;}
+  if(!/[A-Za-z]/.test(p1)||!/\d/.test(p1)){msg.textContent='لازم تحتوي على حرف إنجليزي ورقم واحد على الأقل';return;}
   if(p1!==p2){msg.textContent='كلمتا المرور غير متطابقتين';return;}
   const btn=document.getElementById('rs_btn');btn.disabled=true;btn.textContent='جارٍ الحفظ...';
   const {error}=await sb.auth.updateUser({password:p1});
@@ -747,15 +784,15 @@ function renderSupplierSelf(){
     <div class="stat"><div class="num">${myProducts.length}</div><div class="lbl">عدد منتجاتك</div></div>
     <div class="stat green"><div class="num">${fmt(myProducts.reduce((s,p)=>s+(p.supplier_price||0),0))}</div><div class="lbl">مجموع أسعار التوريد (د.ع)</div></div>`;
   document.getElementById('myProducts').innerHTML=myProducts.length?myProducts.map(p=>`
-    <div class="prod"><img class="photo" loading="lazy" decoding="async" src="${p.image_url||PLACEHOLDER}" onerror="this.src='${PLACEHOLDER}'">
+    <div class="prod"><img class="photo" loading="lazy" decoding="async" src="${imgSrc(p.image_url)}" alt="" onerror="imgFallback(this)">
       <div class="body"><span class="tag">${esc(p.category||'')}</span>
-        <div class="code">صنف ${p.code||''}</div><h3>${esc(p.name_ar)}</h3>
+        <div class="code">صنف ${esc(p.code)}</div><h3>${esc(p.name_ar)}</h3>
         <div class="cost-line">سعر توريدك: ${fmt(p.supplier_price)} د.ع</div>
         ${p.id&&window.QadahDisplay?QadahDisplay.swatchesHTML(p.id):''}
-        ${p.id?`<label class="btn btn-ghost" style="margin-top:8px;cursor:pointer;font-size:13px">📷 تغيير الصورة<input type="file" accept="image/*" style="display:none" onchange="supplierChangeImage(event,'${p.id}')"></label>
-        ${window.QadahImageEditor&&p.image_url&&!String(p.image_url).startsWith('data:')?`<button class="btn btn-ghost" style="margin-top:6px;font-size:13px" onclick="supplierEditImage('${p.id}')">✂️ تعديل الصورة الحالية</button>`:''}
-        <button class="btn btn-ghost" style="margin-top:6px;font-size:13px" onclick="openSupplierGallery('${p.id}')">🖼 صور إضافية</button>
-        ${window.QadahDisplay&&!QadahDisplay.missing?`<button class="btn btn-ghost" style="margin-top:6px;font-size:13px" onclick="supplierColors('${p.id}')">🎨 الألوان</button>`:''}`:''}
+        ${p.id?`<label class="btn btn-ghost" style="margin-top:8px;cursor:pointer;font-size:13px">📷 تغيير الصورة<input type="file" accept="image/*" style="display:none" onchange="supplierChangeImage(event,'${idq(p.id)}')"></label>
+        ${window.QadahImageEditor&&p.image_url&&!String(p.image_url).startsWith('data:')?`<button class="btn btn-ghost" style="margin-top:6px;font-size:13px" onclick="supplierEditImage('${idq(p.id)}')">✂️ تعديل الصورة الحالية</button>`:''}
+        <button class="btn btn-ghost" style="margin-top:6px;font-size:13px" onclick="openSupplierGallery('${idq(p.id)}')">🖼 صور إضافية</button>
+        ${window.QadahDisplay&&!QadahDisplay.missing?`<button class="btn btn-ghost" style="margin-top:6px;font-size:13px" onclick="supplierColors('${idq(p.id)}')">🎨 الألوان</button>`:''}`:''}
       </div></div>`).join(''):'<div class="empty">لا منتجات مرتبطة بك بعد. تضيفها إدارة قدّاح.</div>';
 }
 async function supplierChangeImage(e,productId,ready){
@@ -817,7 +854,7 @@ function fillColorFilter(){
   const sel=document.getElementById('colorFilter'); if(!sel||!window.QadahDisplay)return;
   const cur=sel.value;
   sel.innerHTML='<option value="">كل الألوان</option><option value="__none">أصناف بلا لون محدد</option>'+
-    QadahDisplay.colors.map(c=>`<option value="${c.id}">${esc(c.name_ar)}${c.is_active?'':' (مخفي)'}</option>`).join('');
+    QadahDisplay.colors.map(c=>`<option value="${idq(c.id)}">${esc(c.name_ar)}${c.is_active?'':' (مخفي)'}</option>`).join('');
   if([...sel.options].some(o=>o.value===cur))sel.value=cur;
   sel.classList.toggle('hidden',QadahDisplay.missing);
 }
@@ -891,7 +928,7 @@ function renderOrders(){
   if(!list.length){box.innerHTML='<div class="empty">لا توجد طلبات مطابقة.</div>';return;}
   box.innerHTML=`<table class="data"><thead><tr>
     <th>رقم الطلب</th><th>المستلم</th><th>الهاتف</th><th>الإجمالي</th><th>الحالة</th><th>الدفع</th><th>التاريخ</th></tr></thead><tbody>
-    ${list.map(o=>`<tr class="clickrow" onclick="openOrder('${o.id}')">
+    ${list.map(o=>`<tr class="clickrow" onclick="openOrder('${idq(o.id)}')">
       <td><b class="en">${esc(o.order_code||'')}</b></td>
       <td>${esc(o.recipient_name||'')}</td>
       <td class="en">${esc(o.recipient_phone||'')}</td>
@@ -960,6 +997,19 @@ async function openOrder(id){
     document.getElementById('ord_moveBtn').disabled=false;
   }else{
     moveBox.classList.add('hidden');
+  }
+
+  // تصحيح الحالة (مدير فقط): أي حالة غير الحالية، والافتراضي المرحلة السابقة
+  const fixBox=document.getElementById('ord_fixBox');
+  if(ROLE==='admin'){
+    const sel=document.getElementById('ord_fixStatus');
+    sel.innerHTML=ORDER_STAGES.filter(s=>s!==o.status).map(s=>`<option value="${esc(s)}">${esc(STATUS_AR[s]||s)}</option>`).join('');
+    const at=ORDER_STAGES.indexOf(o.status);
+    if(o.status!=='cancelled'&&at>0)sel.value=ORDER_STAGES[at-1];
+    document.getElementById('ord_fixBtn').disabled=false;
+    fixBox.classList.remove('hidden');
+  }else{
+    fixBox.classList.add('hidden');
   }
 
   document.getElementById('ord_timeline').innerHTML='<li>جارٍ تحميل السجل...</li>';
@@ -1073,7 +1123,7 @@ function feeFieldHTML(o){
   }
   return `<div><div class="dl">رسوم التوصيل</div>
     <div class="move-row" style="margin-top:2px">
-      <input id="ord_feeInput" type="number" min="0" value="${o.delivery_fee||0}"
+      <input id="ord_feeInput" type="number" min="0" value="${Number(o.delivery_fee)||0}"
         style="width:110px;padding:8px 10px;border:1px solid var(--line);border-radius:9px;font-family:inherit;font-size:14px;background:var(--bg);color:var(--ink)">
       <button class="btn btn-primary" id="ord_feeBtn" style="padding:8px 14px;font-size:13px" onclick="saveDeliveryFee()">حفظ الرسوم</button>
     </div>
@@ -1088,7 +1138,7 @@ async function saveDeliveryFee(){
   const btn=document.getElementById('ord_feeBtn');btn.disabled=true;btn.textContent='جارٍ...';
   const {error}=await sb.rpc('set_delivery_fee',{p_order_id:currentOrderId,p_fee:fee});
   btn.disabled=false;btn.textContent='حفظ الرسوم';
-  if(error){toast(error.message||'تعذّر تحديث الرسوم');return;}
+  if(error){toast(orderErrAr(error.message)||'تعذّر تحديث الرسوم');return;}
   toast('تم تحديث رسوم التوصيل');
   await fetchOrders();renderOrders();
   await openOrder(currentOrderId); // إعادة فتح لتحديث الإجمالي والحقول
@@ -1103,10 +1153,26 @@ async function moveOrderStatus(){
   const btn=document.getElementById('ord_moveBtn');btn.disabled=true;btn.textContent='جارٍ...';
   const {error}=await sb.rpc('set_order_status',{p_order_id:currentOrderId,p_new_status:newStatus});
   btn.disabled=false;btn.textContent='تطبيق';
-  if(error){toast(error.message||'تعذّر تغيير الحالة');return;}
+  if(error){toast(orderErrAr(error.message)||'تعذّر تغيير الحالة');return;}
   toast('تم تحديث الحالة إلى: '+label);
   await fetchOrders();renderOrders();
   await openOrder(currentOrderId); // إعادة فتح لتحديث التفاصيل والسجل
+}
+
+/* تصحيح حالة طلب (المدير فقط): admin_correct_order_status يسمح بأي انتقال، ويسجّله الـ trigger باسم المدير */
+async function correctOrderStatus(){
+  if(ROLE!=='admin'||!currentOrderId)return;
+  const o=orders.find(x=>x.id===currentOrderId); if(!o)return;
+  const to=document.getElementById('ord_fixStatus').value;
+  if(!to||to===o.status)return;
+  if(!confirm(`تصحيح حالة الطلب ${o.order_code||''}\nمن "${STATUS_AR[o.status]||o.status}" إلى "${STATUS_AR[to]||to}"؟\n\nيُسجَّل التصحيح باسمك في السجل الزمني.`))return;
+  const btn=document.getElementById('ord_fixBtn');btn.disabled=true;btn.textContent='جارٍ...';
+  const {error}=await sb.rpc('admin_correct_order_status',{p_order_id:currentOrderId,p_new_status:to});
+  btn.disabled=false;btn.textContent='تصحيح';
+  if(error){toast(orderErrAr(error.message)||'تعذّر تصحيح الحالة');return;}
+  toast('تم تصحيح الحالة إلى: '+(STATUS_AR[to]||to));
+  await fetchOrders();renderOrders();
+  await openOrder(currentOrderId);
 }
 
 function exportOrdersCSV(){
@@ -1135,10 +1201,10 @@ function renderUsers(){
       const supOpt=isSup?`<option value="supplier" selected>مورد</option>`:'';
       return `<tr>
         <td class="en"><b>${esc(u.email||'')}</b>${isMe?' <span class="chip">أنت</span>':''}</td>
-        <td><span class="chip">${ROLE_AR[u.role]||u.role}</span></td>
+        <td><span class="chip">${esc(ROLE_AR[u.role]||u.role)}</span></td>
         <td>${isSup
           ? '<span style="color:var(--ink-soft);font-size:13px">يُدار من قسم الموردون</span>'
-          : `<select onchange="changeRole('${u.id}','${esc(u.email||"")}',this.value,${isMe},${adminCount})" ${(isMe&&adminCount<2)?'disabled title="آخر مدير"':''}>${supOpt}${opts}</select>`}
+          : `<select onchange="changeRole('${idq(u.id)}',this.value,${isMe?'true':'false'},${Number(adminCount)||0})" ${(isMe&&adminCount<2)?'disabled title="آخر مدير"':''}>${supOpt}${opts}</select>`}
         </td></tr>`;
     }).join('')}
     </tbody></table>`;
@@ -1151,8 +1217,9 @@ async function addStaff(){
   if(error){toast(/confirmed account/.test(error.message)?'لا يوجد حساب مؤكد بهذا البريد':error.message);return;}
   stfEmail.value='';await fetchUsers();renderUsers();toast('تمت إضافة الموظف');
 }
-async function changeRole(id,email,newRole,isMe,adminCount){
+async function changeRole(id,newRole,isMe,adminCount){
   const u=users.find(x=>x.id===id); if(!u||u.role===newRole)return;
+  const email=u.email||'';
   if(isMe&&u.role==='admin'&&newRole!=='admin'&&adminCount<2){
     toast('لا يمكن تنزيل آخر مدير'); renderUsers(); return;
   }
@@ -1198,11 +1265,11 @@ async function reactivateProduct(id){
   await fetchProducts();renderProducts();toast('تم تفعيل الصنف');
 }
 function cardHTML(p){
-  const editBtn=can.editPrice()?`<button class="edit-b" onclick="openProduct('${p.id}')">تعديل</button>`:'';
-  const delBtn=can.delete()?`<button class="del-b" onclick="removeProduct('${p.id}')">حذف</button>`:'';
-  const reBtn=(isOff(p)&&can.editAll())?`<button class="edit-b" style="color:var(--green)" onclick="reactivateProduct('${p.id}')">إعادة تفعيل</button>`:'';
+  const editBtn=can.editPrice()?`<button class="edit-b" onclick="openProduct('${idq(p.id)}')">تعديل</button>`:'';
+  const delBtn=can.delete()?`<button class="del-b" onclick="removeProduct('${idq(p.id)}')">حذف</button>`:'';
+  const reBtn=(isOff(p)&&can.editAll())?`<button class="edit-b" style="color:var(--green)" onclick="reactivateProduct('${idq(p.id)}')">إعادة تفعيل</button>`:'';
   const actions=(editBtn||delBtn||reBtn)?`<div class="actions">${reBtn}${editBtn}${delBtn}</div>`:'';
-  const starClick=can.editAll()?`onclick="toggleStar('${p.id}')"`:'style="cursor:default"';
+  const starClick=can.editAll()?`onclick="toggleStar('${idq(p.id)}')"`:'style="cursor:default"';
   let costLine='';
   if(can.seeCost()&&costMap[p.id]&&costMap[p.id].supplier_price!=null){
     const c=costMap[p.id].supplier_price, profit=p.price-c;
@@ -1214,20 +1281,20 @@ function cardHTML(p){
     const pos=isOff(p)?null:QadahDisplay.positionOf(p,products.filter(x=>!isOff(x)));
     if(pos)posHTML=`<span class="qd-pos" title="ترتيب ظهوره للعملاء">#${pos}</span>`;
     const on=QadahDisplay.inBanner(p.id);
-    const banner=can.editPrice()&&!isOff(p)?`<button type="button" class="qd-banner-b ${on?'on':''}" onclick="toggleBanner('${p.id}',this)" title="الشريط المتحرك في الصفحة الرئيسية">🎞 ${on?'في الشريط':'أضف للشريط'}</button>`
+    const banner=can.editPrice()&&!isOff(p)?`<button type="button" class="qd-banner-b ${on?'on':''}" onclick="toggleBanner('${idq(p.id)}',this)" title="الشريط المتحرك في الصفحة الرئيسية">🎞 ${on?'في الشريط':'أضف للشريط'}</button>`
       :(on?`<span class="qd-banner-b on" style="cursor:default">🎞 في الشريط</span>`:'');
     dispHTML=QadahDisplay.swatchesHTML(p.id)+banner;
   }
   return `<div class="prod">${posHTML}
     <span class="star ${p.featured?'on':''}" ${starClick}>★</span>
-    <img class="photo" loading="lazy" decoding="async" src="${p.image_url||PLACEHOLDER}" alt="${esc(p.name_ar)}" onerror="this.src='${PLACEHOLDER}'">
+    <img class="photo" loading="lazy" decoding="async" src="${imgSrc(p.image_url)}" alt="${esc(p.name_ar)}" onerror="imgFallback(this)">
     <div class="body"><span class="tag">${esc(p.category||'')}</span>
       ${p.badge&&BADGE_AR[p.badge]?`<span class="badge-chip">${BADGE_AR[p.badge]}</span>`:''}
-      <div class="code">صنف ${p.code||''} ${statusChip}</div>
+      <div class="code">صنف ${esc(p.code)} ${statusChip}</div>
       <h3>${esc(p.name_ar)}</h3>
       ${occLineHTML(p)}
       <div class="price">${fmt(p.price)} <span style="font-size:13px;font-weight:600">IQD</span></div>
-      <div class="meta"><span>الربح <b>${p.margin}%</b></span></div>
+      <div class="meta"><span>الربح <b>${esc(p.margin)}%</b></span></div>
       ${costLine}${dispHTML}
     </div>${actions}</div>`;
 }
@@ -1253,7 +1320,7 @@ let priceModalHadCost=false;
 function openProduct(id){
   if(id&&!can.editPrice())return; if(!id&&!can.add())return;
   pickedFile=null;
-  document.getElementById('p_supplier').innerHTML='<option value="">— بدون —</option>'+suppliers.map(s=>`<option value="${s.id}">${esc(s.name)}</option>`).join('');
+  document.getElementById('p_supplier').innerHTML='<option value="">— بدون —</option>'+suppliers.map(s=>`<option value="${idq(s.id)}">${esc(s.name)}</option>`).join('');
   document.getElementById('p_costBox').classList.toggle('hidden',!can.seeCost());
   if(id){
     const p=products.find(x=>x.id===id);
@@ -1604,7 +1671,7 @@ function fillOccFilter(){
   const sel=document.getElementById('occFilter'); if(!sel)return;
   const cur=sel.value;
   sel.innerHTML='<option value="">كل المناسبات</option><option value="__none">أصناف بلا مناسبة محددة</option>'+
-    occasions.map(o=>`<option value="${o.id}">${esc(o.name_ar)}${o.is_active?'':' (مخفية)'}</option>`).join('');
+    occasions.map(o=>`<option value="${idq(o.id)}">${esc(o.name_ar)}${o.is_active?'':' (مخفية)'}</option>`).join('');
   if([...sel.options].some(o=>o.value===cur))sel.value=cur;
 }
 function renderPickers(){
@@ -1614,7 +1681,7 @@ function renderPickers(){
     el.innerHTML=list.map(t=>{
       const on=pickSel[kind].has(t.id);
       return `<button type="button" class="pick-chip ${on?'on':''} ${t.is_active?'':'off-tag'}" ${pickLocked?'disabled':''}
-        onclick="togglePick('${kind}','${t.id}')" aria-pressed="${on}">${esc(t.name_ar)}${t.is_active?'':' · مخفية'}</button>`;}).join('');
+        onclick="togglePick('${kind}','${idq(t.id)}')" aria-pressed="${on}">${esc(t.name_ar)}${t.is_active?'':' · مخفية'}</button>`;}).join('');
   });
 }
 function togglePick(kind,id){if(pickLocked)return;const s=pickSel[kind];s.has(id)?s.delete(id):s.add(id);renderPickers();}
@@ -1629,18 +1696,18 @@ function renderTags(){
     el.innerHTML=`<table class="data"><thead><tr><th>الترتيب</th><th>الاسم</th><th>بالإنجليزي</th><th>الأيقونة</th><th>الأصناف</th><th>الحالة</th><th></th></tr></thead><tbody>
       ${list.map((t,i)=>`<tr>
         <td><span class="order-btns">
-          <button ${!can.editTag()||i===0?'disabled':''} onclick="moveTag('${kind}','${t.id}',-1)" aria-label="تحريك للأعلى">▲</button>
-          <button ${!can.editTag()||i===list.length-1?'disabled':''} onclick="moveTag('${kind}','${t.id}',1)" aria-label="تحريك للأسفل">▼</button></span></td>
+          <button ${!can.editTag()||i===0?'disabled':''} onclick="moveTag('${kind}','${idq(t.id)}',-1)" aria-label="تحريك للأعلى">▲</button>
+          <button ${!can.editTag()||i===list.length-1?'disabled':''} onclick="moveTag('${kind}','${idq(t.id)}',1)" aria-label="تحريك للأسفل">▼</button></span></td>
         <td><b>${esc(t.name_ar)}</b></td>
         <td><span class="en">${esc(t.name_en||'')}</span></td>
         <td>${esc(TAG_ICONS[t.icon]||t.icon||'—')}</td>
         <td>${usageCount(kind,t.id)}</td>
         <td>${can.editTag()
-          ?`<button class="ostatus ${t.is_active?'tag-active':'tag-hidden'}" style="border:none;cursor:pointer;font-family:inherit" onclick="toggleTagActive('${kind}','${t.id}')" title="اضغط للتبديل">${t.is_active?'ظاهرة':'مخفية'}</button>`
+          ?`<button class="ostatus ${t.is_active?'tag-active':'tag-hidden'}" style="border:none;cursor:pointer;font-family:inherit" onclick="toggleTagActive('${kind}','${idq(t.id)}')" title="اضغط للتبديل">${t.is_active?'ظاهرة':'مخفية'}</button>`
           :`<span class="ostatus ${t.is_active?'tag-active':'tag-hidden'}">${t.is_active?'ظاهرة':'مخفية'}</span>`}</td>
         <td><div class="row-actions">
-          ${can.editTag()?`<button class="edit-b" onclick="openTag('${kind}','${t.id}')">تعديل</button>`:''}
-          ${can.deleteTag()?`<button class="del-b" onclick="removeTag('${kind}','${t.id}')">حذف</button>`:''}</div></td>
+          ${can.editTag()?`<button class="edit-b" onclick="openTag('${kind}','${idq(t.id)}')">تعديل</button>`:''}
+          ${can.deleteTag()?`<button class="del-b" onclick="removeTag('${kind}','${idq(t.id)}')">حذف</button>`:''}</div></td>
       </tr>`).join('')}</tbody></table>`;
   });
 }
@@ -1724,8 +1791,8 @@ function buildCatalog(){
   const cat=document.getElementById('c_cat').value;
   const list=products.filter(p=>!isOff(p)&&(!cat||p.category===cat)).sort((a,b)=>a.price-b.price);
   document.getElementById('catContent').innerHTML=`
-    <div class="cat-head"><h2>قدّاح للورد</h2><p>${cat||'الكتالوج الكامل'} — ${list.length} صنف</p></div>
-    <div class="cat-grid">${list.map(p=>`<div class="cat-item"><img loading="lazy" decoding="async" src="${p.image_url||PLACEHOLDER}" onerror="this.src='${PLACEHOLDER}'">
+    <div class="cat-head"><h2>قدّاح للورد</h2><p>${esc(cat||'الكتالوج الكامل')} — ${list.length} صنف</p></div>
+    <div class="cat-grid">${list.map(p=>`<div class="cat-item"><img loading="lazy" decoding="async" src="${imgSrc(p.image_url)}" alt="" onerror="imgFallback(this)">
       <span class="n">${esc(p.name_ar)}</span><span class="p">${fmt(p.price)} د.ع</span></div>`).join('')}</div>`;
 }
 function copyWhatsapp(){
@@ -1751,8 +1818,8 @@ function renderSuppliers(){
       <td>${esc(s.contact_person||'')}</td><td class="en">${esc(s.contact_phone||'')}</td>
       <td>${s.agreement_status?`<span class="chip">${esc(s.agreement_status)}</span>`:''}</td>
       <td><div class="row-actions">
-        <button class="edit-b" onclick="openSupplier('${s.id}')">تعديل</button>
-        <button class="del-b" onclick="removeSupplier('${s.id}')">حذف</button></div></td></tr>`).join('')}
+        <button class="edit-b" onclick="openSupplier('${idq(s.id)}')">تعديل</button>
+        <button class="del-b" onclick="removeSupplier('${idq(s.id)}')">حذف</button></div></td></tr>`).join('')}
     </tbody></table>`;
 }
 function openSupplier(id){
@@ -1784,10 +1851,27 @@ async function saveSupplier(){
   if(error){toast(error.message);return;}
   close_('supModal');await fetchSuppliers();renderSuppliers();toast(linkEmail?'تم الحفظ وربط الحساب':'تم الحفظ');
 }
+/* G4: مورد له أسطر طلبات أو تكاليف أصناف لا يُحذف (القاعدة ترفض). نعرض الإيقاف بدلاً من الحذف.
+   "موقوف" هي حالة الاتفاق، فيبقى المورد في السجل وتبقى الطلبات القديمة مربوطة به. */
 async function removeSupplier(id){
-  const s=suppliers.find(x=>x.id===id); if(!confirm(`حذف المورد "${s.name}"؟`))return;
-  const {error}=await sb.from('suppliers').delete().eq('id',id);
-  if(error){toast('تعذّر الحذف');return;}await fetchSuppliers();renderSuppliers();toast('تم الحذف');
+  const s=suppliers.find(x=>x.id===id); if(!s)return;
+  if(!confirm(`حذف المورد "${s.name}"؟\n\nإن كانت له طلبات أو تكاليف أصناف لن يُحذف، وسنعرض عليك إيقافه بدلاً من ذلك.`))return;
+  const {data,error}=await sb.from('suppliers').delete().eq('id',id).select('id');
+  if(error){
+    const blocked=error.code==='23503'||/deactivate|foreign key|violates/i.test(error.message||'');
+    if(!blocked){toast('تعذّر الحذف: '+(error.message||''));return;}
+    if(s.agreement_status==='موقوف'){toast(`"${s.name}" موقوف أصلاً، وله طلبات أو تكاليف مرتبطة فلا يمكن حذفه.`);return;}
+    if(confirm(`"${s.name}" له أسطر طلبات أو تكاليف أصناف، فلا يمكن حذفه حفاظاً على سجل الطلبات.\n\nهل تريد إيقافه بدلاً من الحذف؟ (تصير حالة الاتفاق "موقوف" ويبقى في السجل)`))
+      await deactivateSupplier(s);
+    return;
+  }
+  if(!data||!data.length){toast('لم يُحذف شيء. الحذف للمدير فقط.');return;}
+  await fetchSuppliers();renderSuppliers();toast('تم الحذف');
+}
+async function deactivateSupplier(s){
+  const {error}=await sb.from('suppliers').update({agreement_status:'موقوف'}).eq('id',s.id);
+  if(error){toast('تعذّر الإيقاف: '+(error.message||''));return;}
+  await fetchSuppliers();renderSuppliers();toast('تم إيقاف المورد');
 }
 
 /* DRIVERS */
@@ -1802,8 +1886,8 @@ function renderDrivers(){
       <td>${esc(d.car_type||'')}</td><td class="en">${esc(d.model||'')}</td>
       <td>${d.status?`<span class="chip">${esc(d.status)}</span>`:''}</td>
       <td><div class="row-actions">
-        <button class="edit-b" onclick="openDriver('${d.id}')">تعديل</button>
-        <button class="del-b" onclick="removeDriver('${d.id}')">حذف</button></div></td></tr>`).join('')}
+        <button class="edit-b" onclick="openDriver('${idq(d.id)}')">تعديل</button>
+        <button class="del-b" onclick="removeDriver('${idq(d.id)}')">حذف</button></div></td></tr>`).join('')}
     </tbody></table>`;
 }
 function openDriver(id){
@@ -1871,7 +1955,16 @@ async function importCSV(e,kind){
   }
   toast(`تم استيراد ${payloads.length} سجل`);
 }
-function csv(v){v=(v==null?'':String(v));return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v;}
+/* ADM-6: قيمة تبدأ بـ = + - @ (أو Tab/CR) يفتحها Excel كصيغة. نضيف ' قبلها عند التصدير فقط،
+   إلا الأرقام وأرقام الهواتف (أرقام وفراغات وأقواس ونقاط وشرطات فقط، مثل +964 770 123 4567). التخزين لا يتغير. */
+function csvSafe(v){
+  if(v==null)return '';
+  if(typeof v==='number')return String(v);
+  const t=String(v);
+  if(/^[=+\-@\t\r]/.test(t)&&!/^[+-]?\d[\d\s().-]*$/.test(t))return "'"+t;
+  return t;
+}
+function csv(v){v=csvSafe(v);return /[",\n\r]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v;}
 function download(name,head,rows){
   const blob=new Blob(['\uFEFF'+head.join(',')+'\n'+rows.map(r=>r.map(csv).join(',')).join('\n')],{type:'text/csv;charset=utf-8'});
   const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();toast('تم التصدير');
