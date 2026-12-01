@@ -32,7 +32,7 @@
       token = null;
       widgetId = window.turnstile.render(el, {
         sitekey: SITE_KEY,
-        language: 'ar',
+        language: 'en',
         appearance: 'interaction-only',
         callback: function (t) { token = t; },
         'expired-callback': function () { token = null; },
