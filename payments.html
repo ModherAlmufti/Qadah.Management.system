@@ -57,6 +57,7 @@
   <h2 style="margin:0 0 14px;color:var(--navy)">تسجيل الدخول</h2>
   <input id="em" type="email" placeholder="البريد" autocomplete="email">
   <input id="pw" type="password" placeholder="كلمة المرور" autocomplete="current-password">
+  <div id="lg_captcha" style="margin:8px 0;display:flex;justify-content:center"></div>
   <p class="err" id="loginErr"></p>
   <button class="btn" id="loginBtn" type="button" style="width:100%">دخول</button>
 </div>
@@ -76,7 +77,9 @@
 </main>
 <div class="toast" id="toast"></div>
 
+<script src="captcha.js"></script>
 <script src="supabase-2.119.0.umd.js"></script>
+<script>QadahCaptcha.autoMount("lg_captcha");</script>
 <script>
 const SUPABASE_URL = "https://tsqkqoibfxachknfmzjj.supabase.co";
 const SUPABASE_KEY = "sb_publishable_JyCAQnMnltVq9nESIZjNew_St2FI6Ch";
@@ -181,8 +184,10 @@ async function start(){
 }
 $("loginBtn").addEventListener("click", async () => {
   $("loginErr").textContent = "";
-  const { error } = await sb.auth.signInWithPassword({ email:$("em").value.trim(), password:$("pw").value });
-  if (error) { $("loginErr").textContent = error.message; return; }
+  if (QadahCaptcha.missing()) { $("loginErr").textContent = QadahCaptcha.MESSAGE; return; }
+  const { error } = await sb.auth.signInWithPassword({ email:$("em").value.trim(), password:$("pw").value, options:{ captchaToken: QadahCaptcha.token() } });
+  QadahCaptcha.reset();
+  if (error) { $("loginErr").textContent = QadahCaptcha.isCaptchaError(error.message) ? "فشل التحقق من أنك لست روبوتاً. أعد المحاولة." : error.message; return; }
   start();
 });
 $("outBtn").addEventListener("click", async () => { await sb.auth.signOut(); start(); });

@@ -292,6 +292,7 @@
       <label for="password">كلمة المرور</label>
       <input id="password" type="password" required autocomplete="current-password">
     </div>
+    <div id="sp_captcha" style="margin:8px 0;display:flex;justify-content:center"></div>
     <button class="btn wide" id="loginBtn" type="submit">دخول</button>
     <button class="link-btn" id="forgotBtn" type="button" onclick="forgotPassword()">نسيت كلمة المرور؟</button>
   </form>
@@ -309,7 +310,7 @@
     <div id="resetError" class="error-box hidden"></div>
     <div class="field">
       <label for="newPass">كلمة المرور الجديدة</label>
-      <input id="newPass" type="password" required autocomplete="new-password" placeholder="8 أحرف على الأقل">
+      <input id="newPass" type="password" required autocomplete="new-password" placeholder="12 حرفاً على الأقل، حروف إنجليزية وأرقام">
     </div>
     <div class="field">
       <label for="newPass2">تأكيد كلمة المرور</label>
@@ -348,6 +349,7 @@
     <div class="tools">
       <span class="updated" id="updated"></span>
       <button class="btn ghost small" id="refreshBtn" onclick="loadLines(true)">تحديث</button>
+      <button class="btn ghost small" onclick="QadahAccount.open({sb})">كلمة المرور</button>
       <button class="btn ghost small" onclick="doSignOut()">خروج</button>
     </div>
   </header>
@@ -362,7 +364,10 @@
 <!-- print sheet: filled by JS right before window.print(), shown only when printing -->
 <div id="printArea" dir="rtl"></div>
 
+<script src="captcha.js"></script>
 <script src="supabase-2.119.0.umd.js"></script>
+<script>QadahCaptcha.autoMount("sp_captcha");</script>
+<script src="account.js"></script>
 <script>
 /* ============================================================
    CONFIG — paste the publishable (anon) key, same one used by
@@ -413,12 +418,19 @@ el("loginForm").addEventListener("submit", async (e)=>{
     return;
   }
 
+  if (QadahCaptcha.missing()){
+    errBox.textContent = QadahCaptcha.MESSAGE;
+    errBox.classList.remove("hidden");
+    return;
+  }
   btn.disabled = true;
   btn.innerHTML = '<span class="spin"></span> جارٍ الدخول';
   const { error } = await sb.auth.signInWithPassword({
     email: el("email").value.trim(),
-    password: el("password").value
+    password: el("password").value,
+    options: { captchaToken: QadahCaptcha.token() }
   });
+  QadahCaptcha.reset();
   btn.disabled = false;
   btn.textContent = "دخول";
   if (error){
@@ -428,6 +440,8 @@ el("loginForm").addEventListener("submit", async (e)=>{
       ar = "المفتاح العلني خطأ أو ناقص. تأكّد من لصق مفتاح anon الصحيح.";
     else if (m.includes("email not confirmed"))
       ar = "بريد هذا الحساب غير مؤكَّد. أكّده من لوحة Supabase (Authentication) ثم أعد المحاولة.";
+    else if (m.includes("captcha"))
+      ar = "فشل التحقق من أنك لست روبوتاً. أعد المحاولة.";
     else if (m.includes("invalid login credentials"))
       ar = "البريد أو كلمة المرور غير صحيحة، أو أن هذا الحساب لا يملك كلمة مرور دخول.";
     else
@@ -921,6 +935,7 @@ el("resetForm").addEventListener("submit", async (e)=>{
   btn.disabled = false;
   btn.textContent = "حفظ كلمة المرور";
   if (error) return fail(error.message || "تعذّر حفظ كلمة المرور.");
+  try { await sb.auth.signOut({ scope: "others" }); } catch (e) {}   // إنهاء الجلسات القديمة الأخرى بعد الاستعادة
 
   history.replaceState(null, "", location.pathname);
   el("resetView").classList.add("hidden");
@@ -937,11 +952,18 @@ async function forgotPassword(){
     el("email").focus();
     return;
   }
+  if (QadahCaptcha.missing()){
+    errBox.textContent = QadahCaptcha.MESSAGE;
+    errBox.classList.remove("hidden");
+    return;
+  }
   const btn = el("forgotBtn");
   btn.disabled = true;
   const { error } = await sb.auth.resetPasswordForEmail(email, {
-    redirectTo: location.origin + location.pathname   // يرجع لهذه الصفحة نفسها
+    redirectTo: location.origin + location.pathname,   // يرجع لهذه الصفحة نفسها
+    captchaToken: QadahCaptcha.token()
   });
+  QadahCaptcha.reset();
   btn.disabled = false;
   if (error){
     const m = (error.message || "").toLowerCase();

@@ -176,6 +176,7 @@
         <div id="loginBox" style="display:none">
           <label class="fld"><span class="lab">إيميل المدير</span><input class="txt" id="sbEmail" dir="ltr" placeholder="manager@qadah.iq"></label>
           <label class="fld"><span class="lab">كلمة السر</span><input class="txt" id="sbPass" type="password" dir="ltr"></label>
+          <div id="lg_captcha" style="margin:8px 0;display:flex;justify-content:center"></div>
           <div class="add-row"><button class="btn connect" id="btnLogin">تسجيل الدخول والتحميل</button></div>
         </div>
 
@@ -210,6 +211,8 @@
 
 <div class="toast" id="toast"></div>
 
+<script src="captcha.js"></script>
+<script>QadahCaptcha.autoMount("lg_captcha");</script>
 <script>
 /* ============ محتوى افتراضي (يطابق البوت الحقيقي) ============ */
 const DEFAULTS = {
@@ -322,8 +325,10 @@ async function logout(){
 }
 async function login(){
   if(!sbClient){ toast("اتصل بالنظام أولاً"); return; }
-  const { data, error } = await sbClient.auth.signInWithPassword({ email:el("sbEmail").value.trim(), password:el("sbPass").value });
-  if(error){ toast("بيانات الدخول غير صحيحة"); return; }
+  if(QadahCaptcha.missing()){ toast(QadahCaptcha.MESSAGE); return; }
+  const { data, error } = await sbClient.auth.signInWithPassword({ email:el("sbEmail").value.trim(), password:el("sbPass").value, options:{ captchaToken: QadahCaptcha.token() } });
+  QadahCaptcha.reset();
+  if(error){ toast(QadahCaptcha.isCaptchaError(error.message) ? "فشل التحقق من أنك لست روبوتاً. أعد المحاولة." : "بيانات الدخول غير صحيحة"); return; }
   sbUser=data.user; updateAuthUI(); setConnState();
   toast("تم تسجيل دخولك ✓"); await pullContent();
 }

@@ -201,6 +201,7 @@
     <div class="setup-note hidden" id="setupNote"></div>
     <input id="lg_email" class="en" type="email" placeholder="البريد الإلكتروني" autocomplete="username">
     <input id="lg_pass" type="password" placeholder="كلمة المرور" autocomplete="current-password" onkeydown="if(event.key==='Enter')doLogin()">
+    <div id="lg_captcha" style="margin:8px 0;display:flex;justify-content:center"></div>
     <div class="login-msg err" id="lg_msg"></div>
     <button class="btn btn-primary" id="lg_btn" onclick="doLogin()">دخول</button>
   </div>
@@ -212,6 +213,7 @@
   <div class="brand"><div class="brand-mark"><img src="icon-cream.png" alt="قدّاح" onerror="this.replaceWith(document.createTextNode('✿'))"></div>
     <div><h1>قدّاح للورد<span class="latin">QADAH</span></h1><span class="sub">نظام الإدارة <span class="live-dot" title="متصل مباشرة"></span></span></div></div>
   <div class="whoami"><span id="userName"></span><span class="role-badge" id="roleBadge"></span>
+    <button class="btn btn-ghost" onclick="QadahAccount.open({sb})">كلمة المرور</button>
     <button class="btn btn-ghost" onclick="logout()">خروج</button></div>
 </header>
 
@@ -552,7 +554,10 @@
 
 <div class="toast" id="toast"></div>
 
+<script src="captcha.js"></script>
 <script src="supabase-2.119.0.umd.js"></script>
+<script>QadahCaptcha.autoMount("lg_captcha");</script>
+<script src="account.js"></script>
 <script src="finance.js"></script>
 <script src="gallery.js"></script>
 <script src="delivery.js"></script>
@@ -625,6 +630,8 @@ function orderErrAr(m){
   if(/its status is final/i.test(m))return 'الطلب منتهٍ (مُسلَّم أو ملغى) ولا تتغير حالته. للتصحيح استخدم "تصحيح الحالة" (للمدير).';
   if(/not authorized: admin only/i.test(m))return 'التصحيح للمدير فقط.';
   if(/not authorized/i.test(m)||/permission denied/i.test(m))return 'لا تملك صلاحية هذا الإجراء. سجّل الخروج ثم ادخل من جديد وجرّب مرة ثانية.';
+  if(/invalid image url/i.test(m))return 'رابط الصورة غير صالح.';
+  if(/jwt|refresh_token|session/i.test(m))return 'انتهت جلستك. سجّل الخروج ثم ادخل من جديد.';
   if(/order not found/i.test(m))return 'الطلب غير موجود.';
   if(/paid or refunded/i.test(m))return 'لا يمكن تغيير رسوم طلب مدفوع أو مُسترجع.';
   if(/above the allowed maximum/i.test(m))return 'الرسوم أعلى من الحد المسموح (50000).';
@@ -698,6 +705,7 @@ async function saveNewPassword(){
   const {error}=await sb.auth.updateUser({password:p1});
   btn.disabled=false;btn.textContent='حفظ كلمة المرور';
   if(error){msg.textContent=error.message;return;}
+  try{await sb.auth.signOut({scope:'others'});}catch(e){}   // إنهاء الجلسات القديمة الأخرى بعد الاستعادة
   history.replaceState(null,'',location.pathname);
   close_('resetModal');
   toast('تم تغيير كلمة المرور');
@@ -707,10 +715,12 @@ async function saveNewPassword(){
 async function doLogin(){
   const email=document.getElementById('lg_email').value.trim(), pass=document.getElementById('lg_pass').value;
   if(!email||!pass){setMsg('اكتب البريد وكلمة المرور');return;}
+  if(QadahCaptcha.missing()){setMsg(QadahCaptcha.MESSAGE);return;}
   document.getElementById('lg_btn').disabled=true;setMsg('جارٍ الدخول...',true);
-  const {error}=await sb.auth.signInWithPassword({email,password:pass});
+  const {error}=await sb.auth.signInWithPassword({email,password:pass,options:{captchaToken:QadahCaptcha.token()}});
+  QadahCaptcha.reset();
   document.getElementById('lg_btn').disabled=false;
-  if(error){setMsg('بيانات الدخول غير صحيحة');return;}
+  if(error){setMsg(QadahCaptcha.isCaptchaError(error.message)?'فشل التحقق من أنك لست روبوتاً. أعد المحاولة.':'بيانات الدخول غير صحيحة');return;}
   await onSignedIn();
 }
 async function logout(){await sb.auth.signOut();location.reload();}
@@ -798,10 +808,12 @@ function renderSupplierSelf(){
 async function supplierChangeImage(e,productId,ready){
   let f=ready||(e&&e.target.files&&e.target.files[0]); if(!f)return; if(e)e.target.value='';
   if(!ready&&window.QadahImageEditor){f=await QadahImageEditor.open(f,{title:'تعديل الصورة قبل الرفع'});if(!f)return;}
+  const {data:sd}=await sb.auth.getSession();
+  if(!sd||!sd.session){toast('انتهت جلستك. سجّل الخروج ثم ادخل من جديد.');return;}
   toast('جارٍ رفع الصورة...');
   const url=await uploadImage(f); if(!url)return;
   const {error}=await sb.rpc('set_product_image',{p_product_id:String(productId),p_image_url:url});
-  if(error){toast(error.message||'تعذّر تغيير الصورة');return;}
+  if(error){toast(orderErrAr(error.message)||'تعذّر تغيير الصورة');return;}
   toast('تم تغيير الصورة');
   await loadSupplierSelf();
 }
