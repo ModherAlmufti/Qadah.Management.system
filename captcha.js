@@ -4,7 +4,7 @@
 (function () {
   'use strict';
 
-  var SITE_KEY = '';   // ضع هنا مفتاح الموقع من Cloudflare Turnstile عند التفعيل
+  var SITE_KEY = '0x4AAAAAAGbpINwvgiTOdb6K';   // ضع هنا مفتاح الموقع من Cloudflare Turnstile عند التفعيل
   var SRC = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
 
   var token = null, widgetId = null, loading = null;
