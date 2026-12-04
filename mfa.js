@@ -119,6 +119,7 @@
       var list = (await factors(sb)).filter(function (f) { return f.status === 'verified'; });
       return challenge(sb, list);
     }
+    if (opts.require) return enroll(sb, 'خروج');   // إلزامي للأدمن والمحرر
     if (opts.offer) await enroll(sb, 'لاحقاً');
     return true;
   }

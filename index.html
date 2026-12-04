@@ -737,7 +737,7 @@ async function onSignedIn(){
     setMsg('هذا الحساب ليس حساب موظف في لوحة التحكم.');
     return;
   }
-  if(!(await QadahMFA.ensure(sb,{offer:prof.role==='admin'||prof.role==='editor'}))){await logout();return;}
+  if(!(await QadahMFA.ensure(sb,{require:prof.role==='admin'||prof.role==='editor'}))){await logout();return;}
   ROLE=prof.role;
   USERNAME=((prof&&prof.email?prof.email:user.email)||'').split('@')[0];
   document.getElementById('loginScreen').classList.add('hidden');

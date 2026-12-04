@@ -181,7 +181,7 @@ async function start(){
   const { data: prof } = await sb.from("profiles").select("role").eq("id", s.session.user.id).maybeSingle();
   $("outBtn").style.display = "";
   if (prof?.role !== "admin") { $("loginBox").style.display = "none"; $("app").style.display = ""; $("app").innerHTML = '<div class="empty">هذه الصفحة للمدير فقط.</div>'; return; }
-  if (!(await QadahMFA.ensure(sb, { offer: true }))) { await sb.auth.signOut(); location.reload(); return; }
+  if (!(await QadahMFA.ensure(sb, { require: true }))) { await sb.auth.signOut(); location.reload(); return; }
   $("loginBox").style.display = "none"; $("app").style.display = ""; load();
 }
 $("loginBtn").addEventListener("click", async () => {
