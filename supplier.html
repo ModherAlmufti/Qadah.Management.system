@@ -350,6 +350,7 @@
       <span class="updated" id="updated"></span>
       <button class="btn ghost small" id="refreshBtn" onclick="loadLines(true)">تحديث</button>
       <button class="btn ghost small" onclick="QadahAccount.open({sb})">كلمة المرور</button>
+      <button class="btn ghost small" onclick="QadahMFA.manage(sb)">التحقق بخطوتين</button>
       <button class="btn ghost small" onclick="doSignOut()">خروج</button>
     </div>
   </header>
@@ -366,6 +367,7 @@
 
 <script src="captcha.js"></script>
 <script src="supabase-2.119.0.umd.js"></script>
+<script src="mfa.js"></script>
 <script>QadahCaptcha.autoMount("sp_captcha");</script>
 <script src="account.js"></script>
 <script>
@@ -472,6 +474,7 @@ async function afterLogin(){
     el("denyView").classList.remove("hidden");
     return;
   }
+  if (!(await QadahMFA.ensure(sb))){ await doSignOut(); return; }
   el("loginView").classList.add("hidden");
   el("denyView").classList.add("hidden");
   el("appView").classList.remove("hidden");
@@ -931,6 +934,7 @@ el("resetForm").addEventListener("submit", async (e)=>{
   const btn = el("resetBtn");
   btn.disabled = true;
   btn.innerHTML = '<span class="spin"></span> جارٍ الحفظ';
+  if (!(await QadahMFA.ensure(sb))){ btn.disabled = false; btn.textContent = "حفظ كلمة المرور"; return; }
   const { error } = await sb.auth.updateUser({ password: p1 });
   btn.disabled = false;
   btn.textContent = "حفظ كلمة المرور";

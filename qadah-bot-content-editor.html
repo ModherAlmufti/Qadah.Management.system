@@ -212,6 +212,7 @@
 <div class="toast" id="toast"></div>
 
 <script src="captcha.js"></script>
+<script src="mfa.js"></script>
 <script>QadahCaptcha.autoMount("lg_captcha");</script>
 <script>
 /* ============ محتوى افتراضي (يطابق البوت الحقيقي) ============ */
@@ -308,6 +309,7 @@ async function connect(){
     saveConf();
     const { data:{ session } } = await sbClient.auth.getSession();
     sbUser = session?.user || null;
+    if(sbUser && !(await QadahMFA.ensure(sbClient))){ await logout(); return; }
     updateAuthUI(); setConnState();
     toast("تم الاتصال بالنظام ✓");
     if(sbUser) await pullContent();
@@ -329,6 +331,7 @@ async function login(){
   const { data, error } = await sbClient.auth.signInWithPassword({ email:el("sbEmail").value.trim(), password:el("sbPass").value, options:{ captchaToken: QadahCaptcha.token() } });
   QadahCaptcha.reset();
   if(error){ toast(QadahCaptcha.isCaptchaError(error.message) ? "فشل التحقق من أنك لست روبوتاً. أعد المحاولة." : "بيانات الدخول غير صحيحة"); return; }
+  if(!(await QadahMFA.ensure(sbClient))){ await logout(); return; }
   sbUser=data.user; updateAuthUI(); setConnState();
   toast("تم تسجيل دخولك ✓"); await pullContent();
 }

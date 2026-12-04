@@ -214,6 +214,7 @@
     <div><h1>قدّاح للورد<span class="latin">QADAH</span></h1><span class="sub">نظام الإدارة <span class="live-dot" title="متصل مباشرة"></span></span></div></div>
   <div class="whoami"><span id="userName"></span><span class="role-badge" id="roleBadge"></span>
     <button class="btn btn-ghost" onclick="QadahAccount.open({sb})">كلمة المرور</button>
+    <button class="btn btn-ghost" onclick="QadahMFA.manage(sb)">التحقق بخطوتين</button>
     <button class="btn btn-ghost" onclick="logout()">خروج</button></div>
 </header>
 
@@ -556,6 +557,7 @@
 
 <script src="captcha.js"></script>
 <script src="supabase-2.119.0.umd.js"></script>
+<script src="mfa.js"></script>
 <script>QadahCaptcha.autoMount("lg_captcha");</script>
 <script src="account.js"></script>
 <script src="finance.js"></script>
@@ -702,6 +704,7 @@ async function saveNewPassword(){
   if(!/[A-Za-z]/.test(p1)||!/\d/.test(p1)){msg.textContent='لازم تحتوي على حرف إنجليزي ورقم واحد على الأقل';return;}
   if(p1!==p2){msg.textContent='كلمتا المرور غير متطابقتين';return;}
   const btn=document.getElementById('rs_btn');btn.disabled=true;btn.textContent='جارٍ الحفظ...';
+  if(!(await QadahMFA.ensure(sb))){btn.disabled=false;btn.textContent='حفظ كلمة المرور';return;}
   const {error}=await sb.auth.updateUser({password:p1});
   btn.disabled=false;btn.textContent='حفظ كلمة المرور';
   if(error){msg.textContent=error.message;return;}
@@ -734,6 +737,7 @@ async function onSignedIn(){
     setMsg('هذا الحساب ليس حساب موظف في لوحة التحكم.');
     return;
   }
+  if(!(await QadahMFA.ensure(sb,{offer:prof.role==='admin'||prof.role==='editor'}))){await logout();return;}
   ROLE=prof.role;
   USERNAME=((prof&&prof.email?prof.email:user.email)||'').split('@')[0];
   document.getElementById('loginScreen').classList.add('hidden');
