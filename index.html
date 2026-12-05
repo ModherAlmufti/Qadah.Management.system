@@ -204,6 +204,7 @@
     <div id="lg_captcha" style="margin:8px 0;display:flex;justify-content:center"></div>
     <div class="login-msg err" id="lg_msg"></div>
     <button class="btn btn-primary" id="lg_btn" onclick="doLogin()">دخول</button>
+    <button type="button" id="lg_forgot" onclick="forgotPassword()" style="background:none;border:0;padding:8px;margin-top:6px;font:inherit;font-size:14px;color:inherit;text-decoration:underline;cursor:pointer">نسيت كلمة المرور؟</button>
   </div>
 </div>
 
@@ -676,7 +677,7 @@ function notConfigured(){return SUPABASE_URL.includes('YOUR-PROJECT')||SUPABASE_
   if(notConfigured()){
     const n=document.getElementById('setupNote');n.classList.remove('hidden');
     n.innerHTML='⚙️ الموقع غير مُهيّأ بعد.<br>ضع رابط مشروع Supabase والمفتاح العام في أعلى ملف <b>index.html</b>.';
-    ['lg_email','lg_pass','lg_btn'].forEach(id=>document.getElementById(id).disabled=true);return;
+    ['lg_email','lg_pass','lg_btn','lg_forgot'].forEach(id=>document.getElementById(id).disabled=true);return;
   }
   sb=supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY);
   sb.auth.onAuthStateChange((event)=>{if(event==='PASSWORD_RECOVERY')showResetForm();});
@@ -715,6 +716,22 @@ async function saveNewPassword(){
   if(document.getElementById('app').classList.contains('hidden'))await onSignedIn();
 }
 
+async function forgotPassword(){
+  const email=document.getElementById('lg_email').value.trim();
+  if(!email){setMsg('اكتب بريدك الإلكتروني أولاً، ثم اضغط "نسيت كلمة المرور؟".');document.getElementById('lg_email').focus();return;}
+  if(QadahCaptcha.missing()){setMsg(QadahCaptcha.MESSAGE);return;}
+  const btn=document.getElementById('lg_forgot');btn.disabled=true;setMsg('جارٍ الإرسال...',true);
+  const {error}=await sb.auth.resetPasswordForEmail(email,{redirectTo:location.origin+location.pathname,captchaToken:QadahCaptcha.token()});
+  QadahCaptcha.reset();
+  btn.disabled=false;
+  if(error){
+    setMsg(QadahCaptcha.isCaptchaError(error.message)?'فشل التحقق من أنك لست روبوتاً. أعد المحاولة.'
+      :/rate.?limit|security purposes/i.test(error.message)?'طلبات كثيرة خلال وقت قصير. انتظر قليلاً ثم حاول مرة أخرى.'
+      :'تعذّر إرسال رابط الاستعادة.');
+    return;
+  }
+  setMsg('إذا كان البريد مسجّلاً، سيصلك رابط لتعيين كلمة مرور جديدة. تحقّق من البريد (والـ Spam).',true);
+}
 async function doLogin(){
   const email=document.getElementById('lg_email').value.trim(), pass=document.getElementById('lg_pass').value;
   if(!email||!pass){setMsg('اكتب البريد وكلمة المرور');return;}
