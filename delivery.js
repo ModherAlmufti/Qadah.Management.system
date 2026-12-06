@@ -275,11 +275,14 @@
     focusForm('slot');
   }
 
+  var ZONES = { karkh: 'الكرخ', rusafa: 'الرصافة' };
+  function hasZone() { return S.areas.some(function (a) { return 'zone' in a; }); }
   function areaRowView(a, i, n) {
     return '<tr class="' + (a.is_active ? '' : 'off') + '">' +
       (canEdit ? '<td class="act" style="text-align:start"><button class="ar" data-act="area-up" data-id="' + a.id + '"' + (i === 0 ? ' disabled' : '') + ' aria-label="أعلى">▲</button>' +
         '<button class="ar" data-act="area-down" data-id="' + a.id + '"' + (i === n - 1 ? ' disabled' : '') + ' aria-label="أسفل">▼</button></td>' : '') +
       '<td><b>' + esc(a.name_ar) + '</b>' + (a.name_en ? '<div class="dlv-hint ltr">' + esc(a.name_en) + '</div>' : '') + '</td>' +
+      (hasZone() ? '<td>' + (a.zone ? '<span class="dlv-pill ok">' + ZONES[a.zone] + '</span>' : '<span class="dlv-pill mute">بلا جانب</span>') + '</td>' : '') +
       '<td>' + (canEdit
         ? '<label class="chk"><input type="checkbox" data-act="area-active" data-id="' + a.id + '"' + (a.is_active ? ' checked' : '') + '> <span class="hide-sm">' + (a.is_active ? 'فعّالة' : 'متوقفة') + '</span></label>'
         : '<span class="dlv-pill ' + (a.is_active ? 'ok' : 'mute') + '">' + (a.is_active ? 'فعّالة' : 'متوقفة') + '</span>') + '</td>' +
@@ -293,6 +296,7 @@
       '<td></td>' +
       '<td><input class="f-name" placeholder="مثال: المنصور" value="' + esc(a.name_ar) + '" maxlength="60">' +
       '<input class="f-name-en en" placeholder="English (optional)" value="' + esc(a.name_en || '') + '" maxlength="60" style="margin-top:6px"></td>' +
+      (hasZone() ? '<td><select class="f-zone"><option value="">— بلا جانب —</option><option value="karkh"' + (a.zone === 'karkh' ? ' selected' : '') + '>الكرخ</option><option value="rusafa"' + (a.zone === 'rusafa' ? ' selected' : '') + '>الرصافة</option></select></td>' : '') +
       '<td><label class="chk"><input type="checkbox" class="f-active"' + (a.is_active ? ' checked' : '') + '> فعّالة</label></td>' +
       '<td class="act"><button class="pri" data-act="area-save">حفظ</button> <button data-act="area-cancel">إلغاء</button></td>' +
       '</tr>';
@@ -307,18 +311,20 @@
       ? '<label>المحافظة<select data-act="gov-pick" data-keep="1">' + S.govs.map(function (x) {
           return '<option value="' + x.id + '"' + (x.id === S.gov ? ' selected' : '') + '>' + esc(x.name_ar) + (x.is_active ? '' : ' (مغلقة)') + '</option>';
         }).join('') + '</select></label>' : '';
+    var noZone = hasZone() ? list.filter(function (a) { return a.is_active && !a.zone; }).length : 0;
+    var zoneNote = noZone ? '<div class="dlv-ro">⚠ ' + noZone + ' منطقة فعّالة بلا جانب (كرخ أو رصافة). طلباتها لا تُوجَّه حسب الجانب بل حسب أولوية المورد.</div>' : '';
     var closedNote = g && !g.is_active
       ? '<div class="dlv-ro">هذه المحافظة مغلقة، فلا تظهر مناطقها للعملاء حتى تفعّل المحافظة من الجدول أعلاه.</div>' : '';
     box.innerHTML =
       '<div class="dlv-head"><h3>مناطق ' + esc(g ? g.name_ar : 'بغداد') + ' <span class="dlv-hint">(' + '<span class="ltr">' + active + '</span> فعّالة من <span class="ltr">' + n + '</span>)</span></h3>' +
       (canEdit ? '<button class="pri" data-act="area-add"' + (edit.area ? ' disabled' : '') + '>+ منطقة</button>' : '') + '</div>' +
-      picker + closedNote +
+      picker + closedNote + zoneNote +
       '<p class="dlv-hint">قائمة المناطق التي يختار منها العميل. المنطقة المتوقفة لا تظهر ولا يقبلها السيرفر. الطلبات القديمة تحتفظ باسم المنطقة حتى لو حُذفت.</p>' +
       (canEdit ? '<details><summary>إضافة عدة مناطق دفعة واحدة</summary>' +
         '<textarea class="bulk" placeholder="منطقة في كل سطر، مثلاً:&#10;المنصور&#10;الكرادة&#10;زيونة"></textarea>' +
         '<div class="dlv-row" style="margin-top:8px"><button class="pri" data-act="area-bulk">إضافة القائمة</button>' +
         '<span class="dlv-hint">الأسماء المكررة أو الموجودة تُتجاهل.</span></div></details>' : '') +
-      (rows ? '<div class="dlv-tw"><table><thead><tr>' + (canEdit ? '<th>الترتيب</th>' : '') + '<th>المنطقة</th><th>الحالة</th>' + (canEdit ? '<th></th>' : '') + '</tr></thead><tbody>' + rows + '</tbody></table></div>'
+      (rows ? '<div class="dlv-tw"><table><thead><tr>' + (canEdit ? '<th>الترتيب</th>' : '') + '<th>المنطقة</th>' + (hasZone() ? '<th>الجانب</th>' : '') + '<th>الحالة</th>' + (canEdit ? '<th></th>' : '') + '</tr></thead><tbody>' + rows + '</tbody></table></div>'
         : '<div class="dlv-empty">لا مناطق بعد.' + (canEdit ? ' أضفها واحدة واحدة أو دفعة واحدة.' : '') + '</div>');
     focusForm('area');
   }
@@ -368,6 +374,7 @@
       name_en: tr.querySelector('.f-name-en').value.trim() || null,
       is_active: tr.querySelector('.f-active') ? tr.querySelector('.f-active').checked : true
     };
+    if (kind === 'area') { var z = tr.querySelector('.f-zone'); if (z) v.zone = z.value || null; }
     if (kind === 'slot') { v.start = tr.querySelector('.f-start').value; v.end = tr.querySelector('.f-end').value; }
     return v;
   }
@@ -388,6 +395,7 @@
     var v = formVals('area');
     if (!v.name_ar) return msg('اكتب اسم المنطقة.', true);
     var row = { name_ar: v.name_ar, name_en: v.name_en, is_active: v.is_active };
+    if ('zone' in v) row.zone = v.zone;
     run(function () {
       if (v.id === 'new') { row.sort_order = nextSort(govAreas()); if (S.gov) row.governorate_id = S.gov; return sb.from('delivery_areas').insert(row); }
       return sb.from('delivery_areas').update(row).eq('id', v.id);

@@ -244,6 +244,9 @@
     .to-phone{font-size:20pt; font-weight:800; letter-spacing:1px; margin:2px 0 4px; text-align:right}
     .to-addr{font-size:12pt; line-height:1.5; margin-top:2px}
     .to-mark{font-size:13pt; font-weight:800; margin-top:5px; padding:4px 8px; border:1.5px dashed #000; border-radius:6px}
+    .slip-zone{margin:6px 0; padding:6px 10px; border:2px solid #000; border-radius:6px; font-size:16pt; font-weight:800; text-align:center}
+    .slip-zone.cross{background:#000; color:#fff; -webkit-print-color-adjust:exact; print-color-adjust:exact}
+    .slip-zone small{display:block; font-size:10pt; font-weight:700}
     .to-surprise{margin-top:6px; padding:4px 8px; background:#000; color:#fff; font-size:12pt; font-weight:800; text-align:center; border-radius:6px; -webkit-print-color-adjust:exact; print-color-adjust:exact}
     .slip-warn{border:2px solid #000; padding:8px 12px; margin:0 0 10px; font-weight:800; font-size:12pt; text-align:center}
     .slip-gift{border:1.5px dashed #000; border-radius:8px; padding:8px 12px; margin:0 0 10px}
@@ -508,6 +511,9 @@ async function loadLines(manual){
   const dres = await sb.from("supplier_order_delivery").select("*");
   DELIVERY_OK = !dres.error;
   DELIVERY = new Map((dres.data || []).map(r => [r.order_id, r]));
+  // Baghdad side of each order (view supplier_order_zone); the slip still prints if it cannot be read
+  const zres = await sb.from("supplier_order_zone").select("*");
+  ZONES = new Map((zres.data || []).filter(r => r.order_zone_ar).map(r => [r.order_id, r]));
 
   render(data || []);
   stampUpdated();
@@ -701,6 +707,7 @@ function renderLine(l, locked){
    ============================================================ */
 let ORDERS = [];   // grouped orders from the last load, used by the print buttons
 let DELIVERY = new Map();   // order_id -> recipient / address row (view supplier_order_delivery)
+let ZONES = new Map();      // order_id -> { order_zone_ar, is_cross_zone }
 let DELIVERY_OK = false;    // false when the view could not be read (SQL not run yet)
 
 const liveLines   = o => o.lines.filter(l => l.supplier_status !== "unavailable");
@@ -737,6 +744,16 @@ function fmtSlot(t){
 }
 
 // recipient block for the driver: name, phone, address, nearest landmark, notes, surprise flag
+// side of Baghdad for the driver; a black box with a note when it is outside this supplier's usual side
+function zoneHtml(orderId){
+  const z = ZONES.get(orderId);
+  if (!z || !z.order_zone_ar) return '';
+  return '<div class="slip-zone' + (z.is_cross_zone ? ' cross' : '') + '">' +
+    'جانب ' + escapeHtml(z.order_zone_ar) +
+    (z.is_cross_zone ? '<small>خارج منطقة تغطيتك المعتادة. انتبه للمسافة</small>' : '') +
+  '</div>';
+}
+
 function recipientHtml(orderId){
   const d = DELIVERY.get(orderId);
   if (!d) return '<div class="slip-warn">بيانات المستلم والعنوان غير متاحة. راجع الإدارة قبل التسليم.</div>';
@@ -810,13 +827,14 @@ function slipHtml(o, stamp){
       '</div>'+
       '<div class="slip-code">' + code + '</div>'+
       '<div class="slip-when"><span>التسليم: ' + when + '</span>' + (slot ? '<span>' + slot + '</span>' : '') + '</div>'+
+      zoneHtml(h.order_id)+
       recipientHtml(h.order_id)+
       giftSlipHtml(h.order_id)+
       '<table><thead><tr><th></th><th>الصنف</th><th class="q">الكمية</th></tr></thead><tbody>' + rows + '</tbody></table>'+
       '<div class="slip-total">عدد القطع: ' + pieces + '</div>'+
       '<div class="slip-sign"><span>اسم السائق</span><span>التوقيع</span></div>'+
       '<div class="cut">✂ قصّ والصق على غلاف الطلب</div>'+
-      '<div class="sticker"><b>' + code + '</b><span>' + (d ? '<bdi dir="ltr">' + d + '</bdi>' : '') + (slot ? '<br>' + slot : '') + '</span></div>'+
+      '<div class="sticker"><b>' + code + '</b><span>' + (ZONES.get(h.order_id) ? escapeHtml(ZONES.get(h.order_id).order_zone_ar) + '<br>' : '') + (d ? '<bdi dir="ltr">' + d + '</bdi>' : '') + (slot ? '<br>' + slot : '') + '</span></div>'+
       '<div class="stamp">طُبعت ' + stamp + '</div>'+
     '</div>'
   );
