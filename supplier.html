@@ -477,7 +477,8 @@ async function afterLogin(){
     el("denyView").classList.remove("hidden");
     return;
   }
-  if (!(await QadahMFA.ensure(sb))){ await doSignOut(); return; }
+  // SUP-11: MFA is mandatory for suppliers. First login without a device shows the enrolment screen (only "exit").
+  if (!(await QadahMFA.ensure(sb, { require: true }))){ await doSignOut(); return; }
   el("loginView").classList.add("hidden");
   el("denyView").classList.add("hidden");
   el("appView").classList.remove("hidden");
