@@ -389,7 +389,7 @@
 
     <div class="cost-box hidden" id="p_costBox">
       <div class="tagline">🔒 معلومات التكلفة — تظهر للمدير ومسؤول الأسعار فقط</div>
-      <div class="field"><label>المورد الأساسي</label><select id="p_supplier"></select></div>
+      <div class="field"><label>المورد الأساسي</label><div style="display:flex;gap:6px"><select id="p_supplier" style="flex:1"></select><button type="button" class="btn btn-ghost" id="p_mainDown" title="نزّل للثاني" aria-label="نزّل">▼</button></div></div>
       <div class="field"><label>سعر المورد الأساسي / التكلفة (IQD)</label><input id="p_cost" type="number" min="0" placeholder="40000">
         <div class="hint" id="p_profitHint"></div></div>
       <div class="field hidden" id="p_extraBox">
@@ -397,6 +397,7 @@
         <div class="hint">يُرسل الطلب إلى المورد الذي يغطي جانب العميل (الكرخ أو الرصافة). إن اعتذر مورد ينتقل الطلب تلقائياً إلى التالي.</div>
         <div id="p_extraRows"></div>
         <button type="button" class="btn btn-ghost" id="p_addSup">+ إضافة مورد</button>
+        <label id="p_customBox" class="hidden" style="display:block;margin-top:8px"><input type="checkbox" id="p_customOrder"> ترتيب خاص بهذا الصنف (يتجاوز ترتيب الموردين الافتراضي للجانب)</label>
       </div>
     </div>
 
@@ -932,15 +933,17 @@ async function fetchSuppliers(){
   const {data}=await sb.from('suppliers').select('*').order('name');suppliers=data||[];
   covMap={};covReady=false;
   if(ROLE==='admin'||ROLE==='editor'){
-    const r=await sb.from('supplier_coverage').select('supplier_id,zone');
-    covReady=!r.error;
-    if(!r.error)(r.data||[]).forEach(x=>(covMap[x.supplier_id]=covMap[x.supplier_id]||[]).push(x.zone));
+    let r=await sb.from('supplier_coverage').select('supplier_id,zone,rank');
+    rankReady=!r.error;
+    if(r.error)r=await sb.from('supplier_coverage').select('supplier_id,zone');
+    covReady=!r.error;rankMap={};
+    if(!r.error)(r.data||[]).forEach(x=>{(covMap[x.supplier_id]=covMap[x.supplier_id]||[]).push(x.zone);rankMap[x.supplier_id+'|'+x.zone]=x.rank==null?100:x.rank;});
     gapInfo={karkh:0,rusafa:0};
     if(covReady){const g=await sb.from('product_zone_gaps').select('zone');if(!g.error)(g.data||[]).forEach(x=>{gapInfo[x.zone]=(gapInfo[x.zone]||0)+1;});}
   }
 }
 let gapInfo={karkh:0,rusafa:0};
-let covReady=false;
+let covReady=false,rankReady=false,rankMap={};
 const ZONE_AR={karkh:'الكرخ',rusafa:'الرصافة'};
 async function fetchDrivers(){const {data}=await sb.from('drivers').select('*').order('name');drivers=data||[];}
 let psMap={},psReady=false,covMap={};
@@ -958,16 +961,54 @@ function extraRowHtml(supId,price,active){
     <div class="field" style="display:flex;gap:6px;align-items:center">
       <input class="xs_price" type="number" min="0" placeholder="السعر" value="${price==null?'':esc(String(price))}">
       <label style="white-space:nowrap;font-size:12px"><input type="checkbox" class="xs_act"${active===false?'':' checked'}> فعّال</label>
-      <button type="button" class="btn btn-ghost xs_del" aria-label="حذف">✕</button></div></div>`;
+      <button type="button" class="btn btn-ghost xs_up" title="أعلى" aria-label="أعلى">▲</button>
+      <button type="button" class="btn btn-ghost xs_dn" title="أسفل" aria-label="أسفل">▼</button>
+      <button type="button" class="btn btn-ghost xs_del" aria-label="حذف">✕</button></div>
+      <div class="hint xs_profit" style="grid-column:1/-1"></div></div>`;
 }
 function addExtraRow(supId,price,active){
   const box=document.getElementById('p_extraRows');
   box.insertAdjacentHTML('beforeend',extraRowHtml(supId,price,active));
+  updateExtraProfit();
 }
 document.addEventListener('click',e=>{
   if(e.target&&e.target.id==='p_addSup'){const n=document.querySelectorAll('#p_extraRows .extra-sup').length;if(n>=7){toast('الحد الأقصى 8 موردين');return;}addExtraRow('',null,true);}
-  if(e.target&&e.target.classList&&e.target.classList.contains('xs_del'))e.target.closest('.extra-sup').remove();
+  const c=e.target&&e.target.classList;
+  if(c&&c.contains('xs_del')){e.target.closest('.extra-sup').remove();updateExtraProfit();}
+  if(c&&c.contains('xs_up')){const i=[...document.querySelectorAll('#p_extraRows .extra-sup')].indexOf(e.target.closest('.extra-sup'));moveSup(i+1,-1);}
+  if(c&&c.contains('xs_dn')){const i=[...document.querySelectorAll('#p_extraRows .extra-sup')].indexOf(e.target.closest('.extra-sup'));moveSup(i+1,1);}
+  if(e.target&&e.target.id==='p_mainDown')moveSup(0,1);
 });
+document.addEventListener('input',e=>{if(e.target&&(e.target.classList.contains('xs_price')||e.target.id==='p_price'))updateExtraProfit();});
+/* ترتيب الموردين: الخانة 0 هي المورد الأساسي، وما بعدها الصفوف الإضافية */
+function readSupSlots(){
+  const slots=[{sup:document.getElementById('p_supplier').value,price:document.getElementById('p_cost').value,act:true}];
+  document.querySelectorAll('#p_extraRows .extra-sup').forEach(r=>slots.push({sup:r.querySelector('.xs_sup').value,price:r.querySelector('.xs_price').value,act:r.querySelector('.xs_act').checked}));
+  return slots;
+}
+function writeSupSlots(slots){
+  document.getElementById('p_supplier').value=slots[0].sup;
+  document.getElementById('p_cost').value=slots[0].price;
+  document.getElementById('p_extraRows').innerHTML='';
+  slots.slice(1).forEach(x=>addExtraRow(x.sup,x.price===''?null:x.price,x.act));
+  updateProfitHint();updateExtraProfit();
+}
+function moveSup(i,dir){
+  const slots=readSupSlots(),j=i+dir;
+  if(j<0||j>=slots.length)return;
+  [slots[i],slots[j]]=[slots[j],slots[i]];
+  slots[0].act=true;
+  writeSupSlots(slots);
+}
+function updateExtraProfit(){
+  const price=parseInt(document.getElementById('p_price').value,10)||0;
+  document.querySelectorAll('#p_extraRows .extra-sup').forEach(r=>{
+    const c=parseInt(r.querySelector('.xs_price').value,10),h=r.querySelector('.xs_profit');
+    if(isNaN(c)){h.textContent='';return;}
+    const pr=price-c;h.textContent=`الربح مع هذا المورد = ${fmt(pr)} د.ع`+(pr<0?' (خسارة)':'');
+    h.style.color=pr<0?'#b91c1c':'';
+  });
+}
 async function fetchTags(){
   const [o,r]=await Promise.all([
     sb.from('occasions').select('*').order('sort_order').order('created_at'),
@@ -1459,6 +1500,8 @@ function openProduct(id){
   document.getElementById('p_costBox').classList.toggle('hidden',!can.seeCost());
   document.getElementById('p_extraRows').innerHTML='';
   document.getElementById('p_extraBox').classList.toggle('hidden',!psReady);
+  document.getElementById('p_customBox').classList.toggle('hidden',!rankReady);
+  document.getElementById('p_customOrder').checked=false;
   if(id){
     const p=products.find(x=>x.id===id);
     document.getElementById('prodTitle').textContent='تعديل صنف';
@@ -1475,6 +1518,7 @@ function openProduct(id){
     document.getElementById('p_supplier').value=c.supplier_id||'';
     document.getElementById('p_cost').value=c.supplier_price!=null?c.supplier_price:'';
     priceModalHadCost=(c.supplier_price!=null&&c.supplier_price>0);
+    document.getElementById('p_customOrder').checked=!!c.custom_order;
     (psMap[p.id]||[]).filter(x=>x.supplier_id!==c.supplier_id).forEach(x=>addExtraRow(x.supplier_id,x.supplier_price,x.is_active));
   }else{
     document.getElementById('prodTitle').textContent='إضافة صنف';
@@ -1750,6 +1794,10 @@ async function saveProduct(){
         const rows=supplier_id?[{supplier_id,supplier_price,is_active:true},...extras]:[];
         const {error:rpcErr}=await sb.rpc('set_product_suppliers',{p_product_id:productId,p_rows:rows});
         if(rpcErr)throw rpcErr;
+        if(rankReady&&supplier_id){
+          const {error:coErr}=await sb.from('product_costs').update({custom_order:document.getElementById('p_customOrder').checked}).eq('product_id',productId);
+          if(coErr)throw coErr;
+        }
       }else if(supplier_id||supplier_price!=null){
         await sb.from('product_costs').upsert({product_id:productId,supplier_id,supplier_price,updated_at:new Date().toISOString()});
       }
@@ -1957,8 +2005,9 @@ function renderSuppliers(){
   const q=document.getElementById('supSearch').value.trim().toLowerCase();
   const list=suppliers.filter(s=>!q||(s.name||'').toLowerCase().includes(q));
   if(!list.length){document.getElementById('supTable').innerHTML='<div class="empty">لا موردين بعد. أضف مورداً أو استورد من CSV.</div>';return;}
+  const rankBox=(ROLE==='admin'&&covReady&&rankReady)?rankBoxHtml():'';
   const gapBanner=(covReady&&(gapInfo.karkh||gapInfo.rusafa))?`<div class="hint" style="margin:8px 0;color:#b45309;font-weight:700">⚠ أصناف بلا مورد يغطي جانبها: الكرخ ${gapInfo.karkh}، الرصافة ${gapInfo.rusafa}. أضف موردين من نافذة الصنف أو حدّد تغطية الموردين.</div>`:'';
-  document.getElementById('supTable').innerHTML=gapBanner+`<table class="data"><thead><tr>
+  document.getElementById('supTable').innerHTML=rankBox+gapBanner+`<table class="data"><thead><tr>
     <th>المورد</th><th>الحساب</th><th>العنوان</th><th>العمولة</th><th>المسؤول</th><th>الهاتف</th><th>الاتفاق</th><th></th></tr></thead><tbody>
     ${list.map(s=>`<tr>
       <td><b>${esc(s.name)}</b></td>
@@ -1971,6 +2020,29 @@ function renderSuppliers(){
         <button class="edit-b" onclick="openSupplier('${idq(s.id)}')">تعديل</button>
         <button class="del-b" onclick="removeSupplier('${idq(s.id)}')">حذف</button></div></td></tr>`).join('')}
     </tbody></table>`;
+}
+function zoneSuppliers(z){
+  return suppliers.filter(s=>(covMap[s.id]||[]).includes(z)&&s.agreement_status!=='موقوف')
+    .sort((a,b)=>(rankMap[a.id+'|'+z]??100)-(rankMap[b.id+'|'+z]??100)||(a.name||'').localeCompare(b.name||''));
+}
+function rankBoxHtml(){
+  const col=z=>{const l=zoneSuppliers(z);
+    return `<div style="flex:1;min-width:220px"><b>${ZONE_AR[z]}</b>`+(l.length?l.map((s,i)=>`<div style="display:flex;gap:6px;align-items:center;margin-top:4px">
+      <span class="chip">${i+1}</span><span style="flex:1">${esc(s.name)}</span>
+      <button type="button" class="btn btn-ghost" ${i===0?'disabled':''} onclick="moveRank('${z}','${idq(s.id)}',-1)" aria-label="أعلى">▲</button>
+      <button type="button" class="btn btn-ghost" ${i===l.length-1?'disabled':''} onclick="moveRank('${z}','${idq(s.id)}',1)" aria-label="أسفل">▼</button></div>`).join(''):'<div class="hint">لا موردين يغطون هذا الجانب.</div>')+'</div>';};
+  return `<div class="cost-box" id="rankBox" style="margin-bottom:12px"><div class="tagline">↕ الترتيب الافتراضي للموردين في كل جانب</div>
+    <div class="hint">الأول يستلم الطلب أولاً، وإن اعتذر ينتقل للثاني. أي صنف تفعّل له «ترتيب خاص» يتجاوز هذا الترتيب.</div>
+    <div style="display:flex;gap:18px;flex-wrap:wrap;margin-top:6px">${col('karkh')}${col('rusafa')}</div></div>`;
+}
+async function moveRank(z,supId,dir){
+  if(ROLE!=='admin')return;
+  const l=zoneSuppliers(z).map(s=>s.id),i=l.indexOf(supId),j=i+dir;
+  if(i<0||j<0||j>=l.length)return;
+  [l[i],l[j]]=[l[j],l[i]];
+  const {error}=await sb.from('supplier_coverage').upsert(l.map((id,k)=>({supplier_id:id,zone:z,rank:(k+1)*10})),{onConflict:'supplier_id,zone'});
+  if(error){toast('تعذّر حفظ الترتيب: '+error.message);return;}
+  await fetchSuppliers();renderSuppliers();
 }
 function openSupplier(id){
   document.getElementById('s_ownerState').textContent='';
@@ -2006,7 +2078,8 @@ async function saveSupplier(){
     const want=[s_covKarkh.checked&&'karkh',s_covRusafa.checked&&'rusafa'].filter(Boolean);
     const have=covMap[supId]||[];
     const drop=have.filter(z=>!want.includes(z));
-    if(want.length){const {error:ce}=await sb.from('supplier_coverage').upsert(want.map(z=>({supplier_id:supId,zone:z})),{onConflict:'supplier_id,zone'});if(ce){toast('حُفظ المورد، لكن تعذّر حفظ التغطية: '+ce.message);}}
+    const add=want.filter(z=>!have.includes(z));
+    if(add.length){const {error:ce}=await sb.from('supplier_coverage').upsert(add.map(z=>({supplier_id:supId,zone:z})),{onConflict:'supplier_id,zone'});if(ce){toast('حُفظ المورد، لكن تعذّر حفظ التغطية: '+ce.message);}}
     for(const z of drop){const {error:de}=await sb.from('supplier_coverage').delete().eq('supplier_id',supId).eq('zone',z);if(de)toast('تعذّر إزالة التغطية: '+de.message);}
   }
   close_('supModal');await fetchSuppliers();renderSuppliers();toast(linkEmail?'تم الحفظ وربط الحساب':'تم الحفظ');
