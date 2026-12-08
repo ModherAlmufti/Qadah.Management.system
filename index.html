@@ -874,13 +874,14 @@ function supplierColors(productId){
 }
 async function saveMyData(){
   if(!myRow)return;
+  if(!me_name.value.trim()){toast('اكتب اسم المحل');me_name.focus();return;}
   const btn=document.getElementById('me_saveBtn');btn.disabled=true;btn.textContent='جارٍ الحفظ...';
   const {error}=await sb.from('suppliers').update({
     name:me_name.value.trim(),address:me_address.value.trim()||null,
     contact_person:me_person.value.trim()||null,contact_phone:me_phone.value.trim()||null,
     notes:me_note.value.trim()||null}).eq('id',myRow.id);
   btn.disabled=false;btn.textContent='حفظ بياناتي';
-  if(error){toast(error.message);return;}
+  if(error){toast(/suppliers_name_not_blank/.test(error.message)?'اسم المحل فارغ أو أطول من 150 حرفاً':error.message);return;}
   toast('تم حفظ بياناتك');await loadSupplierSelf();
 }
 
