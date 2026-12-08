@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
-<title>مدفوعات الموقع · قدّاح</title>
+<title>المدفوعات · قدّاح</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800&display=swap" rel="stylesheet">
@@ -42,12 +42,13 @@
   .login{max-width:360px;margin:60px auto;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:28px}
   .login input{width:100%;padding:11px 12px;border:1px solid var(--line);border-radius:10px;margin-bottom:10px;background:var(--cream-page);font-size:15px}
   .err{color:var(--bad);font-weight:700;font-size:14px;min-height:20px}
+  .seg{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
   .toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--navy);color:var(--cream);padding:12px 18px;border-radius:12px;font-weight:700;display:none;z-index:9;max-width:92vw}
 </style>
 </head>
 <body>
 <header>
-  <h1>💳 مدفوعات الموقع (بوابة Qi)</h1>
+  <h1>💳 المدفوعات</h1>
   <span class="sp"></span>
   <a href="index.html">اللوحة</a>
   <button id="outBtn" type="button" style="display:none">خروج</button>
@@ -63,6 +64,11 @@
 </div>
 
 <main id="app" style="display:none">
+  <div class="seg">
+    <button class="btn" id="tabWeb" type="button">الموقع (بوابة Qi)</button>
+    <button class="btn ghost" id="tabSq" type="button">تطبيق SuperQi</button>
+  </div>
+  <div id="webView">
   <div class="note">الاسترجاع والإلغاء ينفّذان على البوابة مباشرة. مع بيانات الإنتاج هذه أموال حقيقية، فراجع المبلغ قبل التأكيد. هذه الصفحة للمدير فقط.</div>
   <div class="tools">
     <input id="q" type="search" placeholder="بحث برقم الطلب أو paymentId">
@@ -73,6 +79,20 @@
       <thead><tr><th>الطلب</th><th>الوقت</th><th>المبلغ</th><th>الحالة</th><th>المسترجع</th><th>paymentId</th><th>إجراءات</th></tr></thead>
       <tbody id="rows"><tr><td colspan="7" class="empty">جارٍ التحميل…</td></tr></tbody>
     </table>
+  </div>
+  </div>
+  <div id="sqView" style="display:none">
+  <div class="note">عرض فقط. الحالة هنا هي المحفوظة في نظامنا ولا يتم سؤال SuperQi عنها الآن، فقد تظهر عملية "غير مدفوع" وهي مدفوعة إذا لم يصل إشعار Qi.</div>
+  <div class="tools">
+    <input id="sqQ" type="search" placeholder="بحث برقم الطلب أو paymentRequestId">
+    <button class="btn ghost" id="sqReload" type="button">تحديث</button>
+  </div>
+  <div class="tbl-wrap">
+    <table>
+      <thead><tr><th>الطلب</th><th>وقت الطلب</th><th>المبلغ</th><th>حالة الدفع</th><th>حالة الطلب</th><th>paymentRequestId</th></tr></thead>
+      <tbody id="sqRows"><tr><td colspan="6" class="empty">جارٍ التحميل…</td></tr></tbody>
+    </table>
+  </div>
   </div>
 </main>
 <div class="toast" id="toast"></div>
@@ -174,6 +194,42 @@ $("rows").addEventListener("click", async (e) => {
 });
 $("q").addEventListener("input", render);
 $("reload").addEventListener("click", load);
+
+/* مدفوعات تطبيق SuperQi: قراءة فقط من جدول الطلبات */
+const ORDER_AR = { pending:"طلب جديد", sent_to_supplier:"أُرسل للمورد", confirmed:"مؤكد", prepared:"جُهّز", picked_up:"مع التوصيل", delivered:"تم التوصيل", cancelled:"ملغى" };
+let SQ_ROWS = [];
+async function loadSq(){
+  const { data, error } = await sb.from("orders")
+    .select("order_code, total, status, payment_status, payment_request_id, created_at")
+    .eq("channel", "superqi").not("payment_request_id", "is", null)
+    .order("created_at", { ascending: false }).limit(200);
+  if (error) { $("sqRows").innerHTML = `<tr><td colspan="6" class="empty">تعذّر التحميل: ${esc(error.message)}</td></tr>`; return; }
+  SQ_ROWS = data || []; renderSq();
+}
+function renderSq(){
+  const q = $("sqQ").value.trim().toLowerCase();
+  const list = SQ_ROWS.filter(r => !q || (r.order_code||"").toLowerCase().includes(q) || (r.payment_request_id||"").toLowerCase().includes(q));
+  if (!list.length) { $("sqRows").innerHTML = '<tr><td colspan="6" class="empty">لا توجد مدفوعات</td></tr>'; return; }
+  $("sqRows").innerHTML = list.map(r => `<tr>
+      <td><b class="ltr">${esc(r.order_code || "-")}</b></td>
+      <td class="ltr">${when(r.created_at)}</td>
+      <td>${fmt(r.total)}</td>
+      <td><span class="chip ${r.payment_status === "paid" ? "ok" : ""}">${r.payment_status === "paid" ? "مدفوع" : r.payment_status === "unpaid" ? "غير مدفوع" : esc(r.payment_status)}</span></td>
+      <td>${esc(ORDER_AR[r.status] || r.status)}</td>
+      <td class="ltr" style="font-size:12px">${esc(r.payment_request_id)}</td>
+    </tr>`).join("");
+}
+function showTab(sq){
+  $("webView").style.display = sq ? "none" : "";
+  $("sqView").style.display = sq ? "" : "none";
+  $("tabWeb").className = sq ? "btn ghost" : "btn";
+  $("tabSq").className = sq ? "btn" : "btn ghost";
+  if (sq) loadSq();
+}
+$("tabWeb").addEventListener("click", () => showTab(false));
+$("tabSq").addEventListener("click", () => showTab(true));
+$("sqQ").addEventListener("input", renderSq);
+$("sqReload").addEventListener("click", loadSq);
 
 async function start(){
   const { data: s } = await sb.auth.getSession();
