@@ -957,15 +957,18 @@ async function fetchCosts(){
 /* موردون إضافيون في نافذة الصنف */
 function extraRowHtml(supId,price,active){
   const opts='<option value="">— اختر مورداً —</option>'+suppliers.map(s=>`<option value="${idq(s.id)}"${s.id===supId?' selected':''}>${esc(s.name)}</option>`).join('');
-  return `<div class="row2 extra-sup" style="align-items:end;margin-top:6px">
-    <div class="field"><select class="xs_sup">${opts}</select></div>
-    <div class="field" style="display:flex;gap:6px;align-items:center">
-      <input class="xs_price" type="number" min="0" placeholder="السعر" value="${price==null?'':esc(String(price))}">
-      <label style="white-space:nowrap;font-size:12px"><input type="checkbox" class="xs_act"${active===false?'':' checked'}> فعّال</label>
+  return `<div class="extra-sup" style="margin-top:10px;padding:10px;border:1px solid rgba(0,0,0,.12);border-radius:12px">
+    <select class="xs_sup" style="width:100%">${opts}</select>
+    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px">
+      <input class="xs_price" type="number" min="0" inputmode="numeric" placeholder="سعر التوريد لهذا المورد (IQD)" value="${price==null?'':esc(String(price))}" style="flex:1 1 150px;min-width:150px">
+      <label style="display:inline-flex;align-items:center;gap:6px;margin:0;width:auto;white-space:nowrap;font-size:13px"><input type="checkbox" class="xs_act" style="width:auto;margin:0"${active===false?'':' checked'}> فعّال</label>
+    </div>
+    <div style="display:flex;gap:6px;margin-top:8px">
       <button type="button" class="btn btn-ghost xs_up" title="أعلى" aria-label="أعلى">▲</button>
       <button type="button" class="btn btn-ghost xs_dn" title="أسفل" aria-label="أسفل">▼</button>
-      <button type="button" class="btn btn-ghost xs_del" aria-label="حذف">✕</button></div>
-      <div class="hint xs_profit" style="grid-column:1/-1"></div></div>`;
+      <button type="button" class="btn btn-ghost xs_del" aria-label="حذف" style="margin-inline-start:auto">✕ حذف</button>
+    </div>
+    <div class="hint xs_profit" style="margin-top:6px"></div></div>`;
 }
 function addExtraRow(supId,price,active){
   const box=document.getElementById('p_extraRows');
@@ -1006,7 +1009,7 @@ function updateExtraProfit(){
   document.querySelectorAll('#p_extraRows .extra-sup').forEach(r=>{
     const c=parseInt(r.querySelector('.xs_price').value,10),h=r.querySelector('.xs_profit');
     if(isNaN(c)){h.textContent='';return;}
-    const pr=price-c;h.textContent=`الربح مع هذا المورد = ${fmt(pr)} د.ع`+(pr<0?' (خسارة)':'');
+    const pr=price-c;h.textContent=`الربح مع هذا المورد = ${fmt(pr)} د.ع`+(c>0?` (${Math.round(pr/c*100)}%)`:'')+(pr<0?' (خسارة)':'');
     h.style.color=pr<0?'#b91c1c':'';
   });
 }
