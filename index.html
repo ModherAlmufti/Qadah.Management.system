@@ -1032,7 +1032,7 @@ function switchTab(t){
   else if(t==='finance'&&ROLE==='admin'&&window.QadahFinance)QadahFinance.refresh();
   else if(t==='pricing'&&can.editPrice()&&window.QadahPricing){
     if(!pricingMounted){pricingMounted=true;QadahPricing.mount(document.getElementById('pricing-root'),{sb,canEditNames:ROLE==='admin',
-      getProducts:()=>products,getCosts:()=>costMap,getSuppliers:()=>suppliers,
+      getProducts:()=>products,getCosts:()=>costMap,getSuppliers:()=>suppliers,getProductSuppliers:()=>psReady?psMap:null,
       onSaved:async()=>{await fetchProducts();if(can.seeCost())await fetchCosts();renderProducts();}});}
     else QadahPricing.refresh();
   }
