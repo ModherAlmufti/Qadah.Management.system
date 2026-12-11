@@ -953,6 +953,8 @@ async function fetchCosts(){
   const r=await sb.from('product_suppliers').select('product_id,supplier_id,supplier_price,priority,is_active').order('priority');
   psMap={};psReady=!r.error;
   if(!r.error)(r.data||[]).forEach(x=>(psMap[x.product_id]=psMap[x.product_id]||[]).push(x));
+  /* التسعير الجماعي قد يُفتح قبل وصول هذه البيانات: أعد رسمه (التعديلات غير المحفوظة تبقى) */
+  try{if(typeof pricingMounted!=='undefined'&&pricingMounted&&window.QadahPricing)QadahPricing.refresh();}catch(e){}
 }
 /* موردون إضافيون في نافذة الصنف */
 function extraRowHtml(supId,price,active){
