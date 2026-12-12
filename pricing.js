@@ -6,7 +6,7 @@
 
    Reads (from the dashboard, through getters): products, product_costs map, suppliers,
    product_suppliers map (getProductSuppliers, null when the multi-supplier SQL is missing).
-   Writes: products (price, margin; name_en and note for the admin only),
+   Writes: products (price, margin; name_en, note and note_en for the admin only),
    product_costs (supplier_price only), and the supplier list through the
    set_product_suppliers RPC (the same call as the product window) when the
    second supplier or its cost changes.
@@ -69,7 +69,7 @@
   }
 
   /* ---------- rows ---------- */
-  var FIELDS = ['cost', 'margin', 'price', 'nameEn', 'note', 'sup2', 'cost2'];
+  var FIELDS = ['cost', 'margin', 'price', 'nameEn', 'note', 'noteEn', 'sup2', 'cost2'];
   function copy(o) { var n = {}; FIELDS.forEach(function (f) { n[f] = o[f]; }); return n; }
 
   /* product_suppliers rows of a product, in priority order (null = the multi-supplier SQL is not there) */
@@ -88,7 +88,7 @@
     var second = extras[0] || null;
     var o = {
       cost: c, margin: p.margin == null ? '' : String(p.margin), price: String(p.price == null ? '' : p.price), nameEn: p.name_en || '',
-      note: p.note || '',
+      note: p.note || '', noteEn: p.note_en || '',
       sup2: second ? second.supplier_id : '', cost2: second && second.supplier_price != null ? String(second.supplier_price) : ''
     };
     return {
@@ -138,6 +138,7 @@
     if (c.margin !== '' && !isNum(c.margin)) return 'نسبة الربح غير صحيحة';
     if (c.nameEn.length > 200) return 'الاسم الإنجليزي طويل جداً';
     if (c.note.length > NOTE_MAX) return 'الملاحظة طويلة جداً (الحد ' + NOTE_MAX + ' حرف)';
+    if (c.noteEn.length > NOTE_MAX) return 'الوصف الإنجليزي طويل جداً (الحد ' + NOTE_MAX + ' حرف)';
     if (c.cost2 !== '' && !/^\d+$/.test(c.cost2)) return 'تكلفة المورد الثاني يجب أن تكون رقماً صحيحاً';
     if (sup2Dirty(r)) {
       if (!psOn()) return 'شاشة الموردين المتعددين غير مفعّلة';
@@ -156,12 +157,13 @@
     var ok = true;
     try {
       var c = r.cur, o = r.orig;
-      if (c.price !== o.price || c.margin !== o.margin || c.nameEn !== o.nameEn || c.note !== o.note) {
+      if (c.price !== o.price || c.margin !== o.margin || c.nameEn !== o.nameEn || c.note !== o.note || c.noteEn !== o.noteEn) {
         var upd = {};
         if (c.price !== o.price) upd.price = parseInt(c.price, 10);
         if (c.margin !== o.margin && c.margin !== '') upd.margin = Math.round(Number(c.margin));
         if (c.nameEn !== o.nameEn) upd.name_en = c.nameEn;
         if (c.note !== o.note) upd.note = c.note === '' ? null : c.note;
+        if (c.noteEn !== o.noteEn) upd.note_en = c.noteEn === '' ? null : c.noteEn;
         if (Object.keys(upd).length) {
           var res = await sb.from('products').update(upd).eq('id', r.id).select('id');
           if (res.error) throw res.error;
@@ -170,6 +172,7 @@
           if (upd.margin != null) o.margin = String(upd.margin);
           if (upd.name_en != null) o.nameEn = upd.name_en;
           if ('note' in upd) o.note = c.note;
+          if ('note_en' in upd) o.noteEn = c.noteEn;
         }
         c.price = o.price; c.margin = o.margin;     // margin cleared by hand goes back to the saved one
       }
@@ -282,7 +285,7 @@
   }
 
   var HEAD = ['رقم الصنف', 'اسم الصنف', 'الاسم بالإنجليزي', 'الحالة', 'المورد', 'التكلفة', 'نسبة الربح %', 'السعر',
-    'المورد الثاني', 'تكلفة المورد الثاني', 'الربح مع المورد الثاني', 'الملاحظات'];
+    'المورد الثاني', 'تكلفة المورد الثاني', 'الربح مع المورد الثاني', 'الملاحظات', 'الوصف بالإنجليزي'];
 
   function allSuppliers() { return (opts.getSuppliers && opts.getSuppliers()) || []; }
   function supName(id) {
@@ -311,7 +314,7 @@
         r.cur.sup2 ? supName(r.cur.sup2) : '',
         r.cur.cost2 === '' ? '' : Number(r.cur.cost2),
         profit2(r),
-        r.cur.note];
+        r.cur.note, r.cur.noteEn];
     });
   }
 
@@ -327,13 +330,13 @@
     try {
       var X = await loadXlsx();
       var ws = X.utils.aoa_to_sheet([HEAD].concat(rows));
-      ws['!cols'] = [{ wch: 10 }, { wch: 34 }, { wch: 34 }, { wch: 10 }, { wch: 20 }, { wch: 14 }, { wch: 14 }, { wch: 14 }, { wch: 20 }, { wch: 18 }, { wch: 20 }, { wch: 50 }];
+      ws['!cols'] = [{ wch: 10 }, { wch: 34 }, { wch: 34 }, { wch: 10 }, { wch: 20 }, { wch: 14 }, { wch: 14 }, { wch: 14 }, { wch: 20 }, { wch: 18 }, { wch: 20 }, { wch: 50 }, { wch: 60 }];
       var help = X.utils.aoa_to_sheet([
         ['كيف تستخدم هذا الملف'],
         ['1. عدّل الأعمدة: التكلفة، نسبة الربح %، السعر. لا تغيّر عمود "رقم الصنف" لأنه المفتاح.'],
         ['2. غيّر عموداً واحداً فقط من الثلاثة لكل صنف، والباقي يُحسب عند الاستيراد: السعر = التكلفة × (1 + النسبة)، ويُقرَّب لأقرب 500.'],
         ['3. إن غيّرت السعر، تُحسب النسبة من السعر والتكلفة. وإن غيّرت الاثنين معاً فالسعر هو المعتمد.'],
-        ['4. يمكنك تعديل عمود "الاسم بالإنجليزي" وعمود "الملاحظات" أيضاً (للمدير فقط). الملاحظات تظهر للزبائن في المتجر والميني آب.'],
+        ['4. يمكنك تعديل عمود "الاسم بالإنجليزي" وعمود "الملاحظات" وعمود "الوصف بالإنجليزي" أيضاً (للمدير فقط). الملاحظات تظهر للزبائن في المتجر والميني آب.'],
         ['5. "المورد الثاني": اكتب اسم المورد كما هو في تبويب الموردين بالضبط. اختيار مورد آخر مكانه يزيل المورد الثاني القديم من الصنف. يحتاج الصنف مورداً أساسياً أولاً.'],
         ['6. "تكلفة المورد الثاني" هي سعر التوريد منه. سعر البيع واحد للصنف مهما كان المورد. عمود "الربح مع المورد الثاني" للعرض فقط ولا يُقرأ عند الاستيراد.'],
         ['7. أعمدة "اسم الصنف" و"الحالة" و"المورد" للعرض فقط. المورد الأساسي والموردون بعد الثاني يُغيَّرون من نافذة الصنف.'],
@@ -361,6 +364,9 @@
   function headerKey(h) {
     var s = String(h == null ? '' : h).toLowerCase().replace(/[\s%()٪_\-]/g, '');
     if (!s) return null;
+    /* English description first: its header also contains "إنجليزي" or "note" */
+    if (s.indexOf('وصف') >= 0 || s.indexOf('noteen') >= 0 || s.indexOf('description') >= 0 ||
+        (/ملاحظ|note/.test(s) && /انجليزي|إنجليزي|english/.test(s))) return 'noteEn';
     if (s.indexOf('ملاحظ') >= 0 || s.indexOf('note') >= 0) return 'note';
     /* second supplier columns come first: "تكلفة المورد الثاني" must not be read as the main cost */
     if (s.indexOf('ثاني') >= 0 || s.indexOf('second') >= 0 || /(مورد|supplier)2/.test(s)) {
@@ -380,7 +386,7 @@
 
   async function importFile(file) {
     if (!file) return;
-    var rep = { matched: 0, changed: 0, unknown: [], invalid: [], names: 0, namesSkipped: 0, notes: 0, notesSkipped: 0, sups: 0, badSup: [] };
+    var rep = { matched: 0, changed: 0, unknown: [], invalid: [], names: 0, namesSkipped: 0, notes: 0, notesSkipped: 0, notesEn: 0, notesEnSkipped: 0, sups: 0, badSup: [] };
     try {
       var X = await loadXlsx(), wb;
       if (/\.csv$/i.test(file.name)) wb = X.read(await file.text(), { type: 'string' });
@@ -391,8 +397,8 @@
       var cols = {}, hdr = data[0];
       hdr.forEach(function (h, i) { var k = headerKey(h); if (k && cols[k] == null) cols[k] = i; });
       if (cols.code == null) throw new Error('لم أجد عمود "رقم الصنف" في الصف الأول');
-      if (cols.cost == null && cols.margin == null && cols.price == null && cols.nameEn == null && cols.note == null && cols.sup2 == null && cols.cost2 == null)
-        throw new Error('لم أجد أي عمود قابل للتعديل (التكلفة، النسبة، السعر، الاسم الإنجليزي، المورد الثاني، تكلفة المورد الثاني، الملاحظات)');
+      if (cols.cost == null && cols.margin == null && cols.price == null && cols.nameEn == null && cols.note == null && cols.noteEn == null && cols.sup2 == null && cols.cost2 == null)
+        throw new Error('لم أجد أي عمود قابل للتعديل (التكلفة، النسبة، السعر، الاسم الإنجليزي، المورد الثاني، تكلفة المورد الثاني، الملاحظات، الوصف بالإنجليزي)');
       if ((cols.sup2 != null || cols.cost2 != null) && !psOn()) { cols.sup2 = null; cols.cost2 = null; rep.noPs = true; }
       var byCode = {};
       S.rows.forEach(function (r) { byCode[String(r.code)] = r; });
@@ -432,6 +438,14 @@
             else { r.cur.note = nt; rep.notes++; }
           }
         }
+        if (cols.noteEn != null) {
+          var ne = String(row[cols.noteEn] == null ? '' : row[cols.noteEn]).replace(/\r\n?/g, '\n').trim();
+          if (ne !== '' && ne !== r.orig.noteEn) {
+            if (!opts.canEditNames) rep.notesEnSkipped++;
+            else if (ne.length > NOTE_MAX) rep.invalid.push(r.code + ' (الوصف بالإنجليزي)');
+            else { r.cur.noteEn = ne; rep.notesEn++; }
+          }
+        }
         if (cols.sup2 != null) {
           var sn = String(row[cols.sup2] == null ? '' : row[cols.sup2]).replace(/\s+/g, ' ').trim();
           if (sn !== '') {
@@ -462,12 +476,14 @@
       if (rep.namesSkipped) t += ' تعديل الأسماء الإنجليزية للمدير فقط، فتم تجاهل ' + rep.namesSkipped + ' اسم.';
       if (rep.notes) t += ' ملاحظات معدّلة: ' + rep.notes + '.';
       if (rep.notesSkipped) t += ' تعديل الملاحظات للمدير فقط، فتم تجاهل ' + rep.notesSkipped + ' ملاحظة.';
+      if (rep.notesEn) t += ' أوصاف إنجليزية معدّلة: ' + rep.notesEn + '.';
+      if (rep.notesEnSkipped) t += ' تعديل الوصف الإنجليزي للمدير فقط، فتم تجاهل ' + rep.notesEnSkipped + ' وصف.';
       if (rep.sups) t += ' موردون ثانون تغيّروا: ' + rep.sups + ' (المورد الثاني القديم يُزال من الصنف عند الحفظ).';
       if (rep.noPs) t += ' أعمدة المورد الثاني تم تجاهلها لأن شاشة الموردين المتعددين غير مفعّلة.';
       if (rep.badSup.length) t += ' أسماء موردين غير معروفة (تم تجاهلها): ' + rep.badSup.slice(0, 8).join('، ') + (rep.badSup.length > 8 ? '…' : '') + '.';
       if (rep.unknown.length) t += ' أرقام غير موجودة (تم تجاهلها): ' + rep.unknown.slice(0, 8).join('، ') + (rep.unknown.length > 8 ? '…' : '') + '.';
       if (rep.invalid.length) t += ' قيم غير صالحة (تم تجاهلها): ' + rep.invalid.slice(0, 8).join('، ') + (rep.invalid.length > 8 ? '…' : '') + '.';
-      setMsg(rep.unknown.length || rep.invalid.length || rep.namesSkipped || rep.notesSkipped || rep.badSup.length || rep.noPs ? 'warn' : 'ok', t);
+      setMsg(rep.unknown.length || rep.invalid.length || rep.namesSkipped || rep.notesSkipped || rep.notesEnSkipped || rep.badSup.length || rep.noPs ? 'warn' : 'ok', t);
       if (rep.changed) { S.view = 'changed'; var sel = root.querySelector('#qpView'); if (sel) sel.value = 'changed'; renderBody(); }
     } catch (e) {
       setMsg('err', 'تعذّر قراءة الملف: ' + (e && e.message ? e.message : e));
@@ -552,7 +568,7 @@
       '<td class="qp-code">' + esc(r.code) + '</td>' +
       '<td><div class="qp-name">' + (r.img ? '<img loading="lazy" decoding="async" alt="" src="' + esc(r.img) + '">' : '<img alt="">') +
       '<div><b>' + esc(r.name) + '</b><small>' + esc([supplierName(r), r.status && r.status !== 'نشط' ? r.status : ''].filter(Boolean).join(' · ')) + '</small><small class="qp-en" data-n="en" dir="ltr"></small>' +
-      '<small class="qp-nt" data-n="note"></small><span class="qp-err"></span></div></div></td>' +
+      '<small class="qp-nt" data-n="note"></small><small class="qp-nt" data-n="noteEn" dir="ltr"></small><span class="qp-err"></span></div></div></td>' +
       '<td><input class="qp-in" data-f="cost" inputmode="numeric" autocomplete="off" aria-label="التكلفة"><span class="qp-note" data-n="cost"></span></td>' +
       '<td><input class="qp-in m" data-f="margin" inputmode="decimal" autocomplete="off" aria-label="نسبة الربح"><span class="qp-warn" data-n="warn" hidden>⚠</span></td>' +
       '<td><input class="qp-in" data-f="price" inputmode="numeric" autocomplete="off" aria-label="السعر"><span class="qp-note" data-n="price"></span></td>' +
@@ -609,6 +625,10 @@
     nt.textContent = r.cur.note ? 'ملاحظة: ' + r.cur.note : '';
     nt.title = r.cur.note + (r.cur.note !== r.orig.note ? '\n\nكانت: ' + (r.orig.note || '(فارغة)') : '');
     nt.classList.toggle('ch', r.cur.note !== r.orig.note);
+    var ne = tr.querySelector('[data-n="noteEn"]');
+    ne.textContent = r.cur.noteEn ? 'EN: ' + r.cur.noteEn : '';
+    ne.title = r.cur.noteEn + (r.cur.noteEn !== r.orig.noteEn ? '\n\nكانت: ' + (r.orig.noteEn || '(فارغة)') : '');
+    ne.classList.toggle('ch', r.cur.noteEn !== r.orig.noteEn);
     var en = tr.querySelector('[data-n="en"]');
     en.textContent = r.cur.nameEn;
     en.classList.toggle('ch', r.cur.nameEn !== r.orig.nameEn);

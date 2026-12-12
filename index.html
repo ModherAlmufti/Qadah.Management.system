@@ -419,6 +419,7 @@
     <div class="field"><label>الوسم على بطاقة الصنف</label><select id="p_badge">
       <option value="">بدون وسم</option><option value="best_seller">الأكثر طلباً</option><option value="new">جديد</option><option value="premium">بريميوم</option></select></div>
     <div class="field"><label>ملاحظات</label><textarea id="p_note"></textarea></div>
+    <div class="field"><label>الوصف بالإنجليزي (يظهر للزبائن)</label><textarea id="p_noteEn" class="en" dir="ltr" maxlength="2000"></textarea></div>
   </div>
   <div class="modal-foot"><button class="btn btn-primary" id="p_saveBtn" onclick="saveProduct()">حفظ</button><button class="btn btn-ghost" onclick="close_('prodModal')">إلغاء</button></div>
 </div></div>
@@ -1512,7 +1513,7 @@ function openProduct(id){
     const p=products.find(x=>x.id===id);
     document.getElementById('prodTitle').textContent='تعديل صنف';
     p_id.value=p.id;p_nameAr.value=p.name_ar;p_nameEn.value=p.name_en||'';p_price.value=p.price;p_margin.value=p.margin;
-    fillSelect(p_cat,false,p.category||defaultCat());p_note.value=p.note||'';
+    fillSelect(p_cat,false,p.category||defaultCat());p_note.value=p.note||'';p_noteEn.value=p.note_en||'';
     pickSel={occasions:new Set(p.occasion_ids||[]),recipients:new Set(p.recipient_ids||[])};
     document.getElementById('p_badge').value=p.badge||'';
     document.getElementById('p_preview').src=p.image_url||PLACEHOLDER;
@@ -1529,12 +1530,12 @@ function openProduct(id){
   }else{
     document.getElementById('prodTitle').textContent='إضافة صنف';
     p_id.value='';p_nameAr.value='';p_nameEn.value='';p_price.value='';p_margin.value='16';fillSelect(p_cat,false,defaultCat());
-    p_note.value='';document.getElementById('p_preview').src=PLACEHOLDER;
+    p_note.value='';p_noteEn.value='';document.getElementById('p_preview').src=PLACEHOLDER;
     pickSel={occasions:new Set(),recipients:new Set()};document.getElementById('p_badge').value='';
     ['p_avSup','p_avDel','p_photo'].forEach(k=>document.getElementById(k).value='');
     document.getElementById('p_status').value='نشط';document.getElementById('p_supplier').value='';document.getElementById('p_cost').value='';priceModalHadCost=false;
   }
-  ['p_nameAr','p_nameEn','p_cat','p_badge','p_note','p_avSup','p_avDel','p_status','p_photo'].forEach(k=>document.getElementById(k).disabled=false);
+  ['p_nameAr','p_nameEn','p_cat','p_badge','p_note','p_noteEn','p_avSup','p_avDel','p_status','p_photo'].forEach(k=>document.getElementById(k).disabled=false);
   pickLocked=false;renderPickers();
   updateProfitHint();
   mountGallery(document.getElementById('p_gallery'),id||null,can.editPrice());
@@ -1764,7 +1765,7 @@ async function saveProduct(){
       const oldUrl=p?p.image_url:null;
       const payload={name_ar,name_en:p_nameEn.value.trim(),price,margin:parseInt(p_margin.value,10)||0,
         category:p_cat.value,occasion_ids:[...pickSel.occasions],recipient_ids:[...pickSel.recipients],
-        badge:document.getElementById('p_badge').value||null,note:p_note.value.trim()||null,
+        badge:document.getElementById('p_badge').value||null,note:p_note.value.trim()||null,note_en:p_noteEn.value.trim()||null,
         availability_supplier:document.getElementById('p_avSup').value||null,
         availability_delivery:document.getElementById('p_avDel').value||null,
         product_status:document.getElementById('p_status').value,
@@ -1778,7 +1779,7 @@ async function saveProduct(){
       const {data,error}=await sb.from('products').insert({code:nextCode,name_ar,name_en:p_nameEn.value.trim(),
         price,margin:parseInt(p_margin.value,10)||0,category:p_cat.value,
         occasion_ids:[...pickSel.occasions],recipient_ids:[...pickSel.recipients],badge:document.getElementById('p_badge').value||null,
-        note:p_note.value.trim()||null,image_url:image_url||PLACEHOLDER,
+        note:p_note.value.trim()||null,note_en:p_noteEn.value.trim()||null,image_url:image_url||PLACEHOLDER,
         availability_supplier:document.getElementById('p_avSup').value||null,
         availability_delivery:document.getElementById('p_avDel').value||null,
         product_status:document.getElementById('p_status').value,
