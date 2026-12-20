@@ -499,6 +499,8 @@
     <div class="row2">
       <div class="field"><label>الشخص المسؤول</label><input id="s_person" placeholder="الاسم"></div>
       <div class="field"><label>هاتف المسؤول</label><input id="s_phone" class="en" placeholder="0770..."></div></div>
+    <div class="field hidden" id="s_extraField"><label>أرقام تنبيه إضافية (اختياري)</label><textarea id="s_extra" class="en" rows="2" maxlength="300" placeholder="0771..., 0780..."></textarea>
+      <div class="hint">يصلها تنبيه الطلب الجديد مع رقم المسؤول. افصل بين الأرقام بفاصلة أو سطر جديد (حتى 5 أرقام). تُحفظ مع زر «حفظ».</div></div>
     <div class="field"><label>ملاحظات</label><textarea id="s_note"></textarea></div>
     <div class="cost-box hidden" id="s_covBox">
       <div class="tagline">📍 الجانب الذي يغطيه المورد في بغداد</div>
@@ -511,6 +513,20 @@
       <div class="field"><label>بريد حساب المورد</label><input id="s_owner" class="en" placeholder="supplier@email.com">
         <div class="hint">أنشئ الحساب أولاً من Supabase ← Authentication، ثم اكتب بريده هنا ليدخل ويرى بياناته فقط. اتركه فارغاً إن لم ترد ربط حساب.</div>
         <div class="hint" id="s_ownerState" style="font-weight:700"></div></div>
+    </div>
+    <div class="cost-box hidden" id="s_acctBox">
+      <div class="tagline">🔐 حساب دخول المورد (كل زر يُنفَّذ فوراً ولا يحتاج «حفظ»)</div>
+      <div class="field"><label>إيميل الدخول الحالي</label><div id="s_acctEmail" class="en" style="font-weight:700">...</div></div>
+      <div class="field"><label>تغيير إيميل الدخول</label>
+        <input id="s_newEmail" class="en" type="email" autocomplete="off" placeholder="new@email.com">
+        <input id="s_newEmail2" class="en" type="email" autocomplete="off" placeholder="أعد كتابة الإيميل الجديد للتأكيد" style="margin-top:6px">
+        <button type="button" class="btn btn-ghost" id="s_btnEmail" style="margin-top:8px" onclick="changeSupplierEmail()">تغيير إيميل الدخول</button>
+        <div class="hint">بعد التغيير يخرج المورد من كل أجهزته ويدخل بالإيميل الجديد. كلمة مروره ورمز التحقق كما هما.</div>
+        <div class="hint" id="s_emailMsg" style="font-weight:700"></div></div>
+      <div class="field"><label>كلمة المرور</label>
+        <button type="button" class="btn btn-ghost" id="s_btnRecover" onclick="sendSupplierRecovery()">إرسال رابط استعادة كلمة المرور للمورد</button>
+        <div class="hint">يصل الرابط إلى إيميل المورد فقط. أنت لا تكتب كلمة المرور ولا تراها. يحتاج المورد رمز تطبيق المصادقة لإكمال التغيير.</div>
+        <div class="hint" id="s_recMsg" style="font-weight:700"></div></div>
     </div>
   </div>
   <div class="modal-foot"><button class="btn btn-primary" onclick="saveSupplier()">حفظ</button><button class="btn btn-ghost" onclick="close_('supModal')">إلغاء</button></div>
@@ -2021,7 +2037,7 @@ function renderSuppliers(){
       <td>${s.owner_id?'<span class="chip">مرتبط</span>':'<span class="status-chip status-off">بلا حساب</span>'}</td>
       <td>${esc(s.address||'')}</td>
       <td>${s.commission_pct!=null?esc(s.commission_pct)+'%':''}</td>
-      <td>${esc(s.contact_person||'')}</td><td class="en">${esc(s.contact_phone||'')}</td>
+      <td>${esc(s.contact_person||'')}</td><td class="en">${esc(s.contact_phone||'')}${s.extra_contact_phones?`<div class="hint en">+ ${esc(s.extra_contact_phones)}</div>`:''}</td>
       <td>${s.agreement_status?`<span class="chip">${esc(s.agreement_status)}</span>`:''}${(covMap[s.id]||[]).map(z=>` <span class="chip">${esc(ZONE_AR[z]||z)}</span>`).join('')}</td>
       <td><div class="row-actions">
         <button class="edit-b" onclick="openSupplier('${idq(s.id)}')">تعديل</button>
@@ -2054,16 +2070,22 @@ async function moveRank(z,supId,dir){
 function openSupplier(id){
   document.getElementById('s_ownerState').textContent='';
   document.getElementById('s_linkBox').classList.toggle('hidden',ROLE!=='admin');
+  document.getElementById('s_extraField').classList.toggle('hidden',ROLE!=='admin');
+  document.getElementById('s_acctBox').classList.add('hidden');
+  ['s_newEmail','s_newEmail2'].forEach(k=>document.getElementById(k).value='');
+  ['s_emailMsg','s_recMsg'].forEach(k=>document.getElementById(k).textContent='');
+  delete document.getElementById('s_acctEmail').dataset.email;
   document.getElementById('s_covBox').classList.toggle('hidden',!(ROLE==='admin'&&covReady));
   s_covKarkh.checked=!!id&&(covMap[id]||[]).includes('karkh');
   s_covRusafa.checked=!!id&&(covMap[id]||[]).includes('rusafa');
   if(id){const s=suppliers.find(x=>x.id===id);document.getElementById('supTitle').textContent='تعديل مورد';
     s_id.value=s.id;s_name.value=s.name;s_address.value=s.address||'';s_commission.value=s.commission_pct??'';
     s_person.value=s.contact_person||'';s_phone.value=s.contact_phone||'';s_status.value=s.agreement_status||'';s_note.value=s.notes||'';
-    s_owner.value=s._owner_email||'';s_owner.dataset.current=s.owner_id||'';
+    s_owner.value=s._owner_email||'';s_owner.dataset.current=s.owner_id||'';s_extra.value=s.extra_contact_phones||'';
+    if(ROLE==='admin'&&s.owner_id){document.getElementById('s_acctBox').classList.remove('hidden');loadSupplierAccount(s.id);}
     if(s.owner_id&&!s._owner_email)document.getElementById('s_ownerState').textContent='هذا المورد مرتبط بحساب.';
   }else{document.getElementById('supTitle').textContent='إضافة مورد';
-    ['s_id','s_name','s_address','s_commission','s_person','s_phone','s_note','s_owner'].forEach(k=>document.getElementById(k).value='');s_status.value='';s_owner.dataset.current='';}
+    ['s_id','s_name','s_address','s_commission','s_person','s_phone','s_extra','s_note','s_owner'].forEach(k=>document.getElementById(k).value='');s_status.value='';s_owner.dataset.current='';}
   document.getElementById('supModal').classList.add('show');
 }
 async function saveSupplier(){
@@ -2071,6 +2093,11 @@ async function saveSupplier(){
   const payload={name,address:s_address.value.trim()||null,commission_pct:s_commission.value===''?null:parseFloat(s_commission.value),
     contact_person:s_person.value.trim()||null,contact_phone:s_phone.value.trim()||null,
     agreement_status:s_status.value||null,notes:s_note.value.trim()||null};
+  if(ROLE==='admin'){   // المحرر لا يرى الحقل ولا يرسله، فلا يمسح أرقام المدير
+    const ex=cleanExtraPhones(s_extra.value);
+    if(ex.error){toast(ex.error);return;}
+    payload.extra_contact_phones=ex.value;
+  }
   let linkEmail=(ROLE==='admin')?s_owner.value.trim().toLowerCase():'';
   let ownerId=null;
   if(linkEmail){
@@ -2090,6 +2117,98 @@ async function saveSupplier(){
     for(const z of drop){const {error:de}=await sb.from('supplier_coverage').delete().eq('supplier_id',supId).eq('zone',z);if(de)toast('تعذّر إزالة التغطية: '+de.message);}
   }
   close_('supModal');await fetchSuppliers();renderSuppliers();toast(linkEmail?'تم الحفظ وربط الحساب':'تم الحفظ');
+}
+/* أرقام تنبيه إضافية للمورد (suppliers.extra_contact_phones). يقرأها البوت: فاصلة أو سطر جديد أو ، أو ; بين الأرقام. */
+const EXTRA_PHONES_MAX=5;
+function cleanExtraPhones(raw){
+  const t=String(raw||'').replace(/[٠-٩]/g,c=>'٠١٢٣٤٥٦٧٨٩'.indexOf(c)).replace(/[۰-۹]/g,c=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(c));
+  const seen=new Set(),out=[];
+  for(const p of t.split(/[,\n\r،؛;]+/).map(x=>x.trim()).filter(Boolean)){
+    const digits=p.replace(/\D/g,'');
+    if(!/^\+?[\d][\d\s-]*$/.test(p)||digits.length<9||digits.length>15)return {error:'رقم غير صالح في الأرقام الإضافية: '+p.slice(0,20)};
+    if(!seen.has(digits)){seen.add(digits);out.push(p.replace(/\s+/g,' '));}
+  }
+  if(out.length>EXTRA_PHONES_MAX)return {error:'الأرقام الإضافية حتى '+EXTRA_PHONES_MAX+' أرقام فقط'};
+  return {value:out.length?out.join(', '):null};
+}
+
+/* حساب دخول المورد (مدير فقط). Edge Function: admin-supplier-account (تتحقق من المدير وجلسة aal2).
+   ثلاث عمليات منفصلة: info (قراءة الإيميل)، change_email، send_recovery. المدير لا يكتب كلمة مرور ولا يراها. */
+const SUP_ACCT_FN=SUPABASE_URL+'/functions/v1/admin-supplier-account';
+const SUP_ACCT_ERR={
+  unauthorized:'انتهت الجلسة. سجّل الدخول من جديد.',
+  mfa_required:'يلزم رمز التحقق بخطوتين. سجّل الخروج وادخل من جديد وأكمل الرمز.',
+  forbidden:'هذه العملية للمدير فقط.',
+  not_supplier_account:'الحساب المرتبط ليس حساب مورد، فلا تُنفَّذ العملية.',
+  no_account:'لا يوجد حساب دخول مرتبط بهذا المورد.',
+  supplier_not_found:'المورد غير موجود.',
+  invalid_email:'الإيميل غير صحيح.',
+  confirm_mismatch:'الإيميلان غير متطابقين.',
+  same_email:'هذا هو إيميل الدخول الحالي.',
+  email_taken:'هذا الإيميل مستخدم لحساب آخر.',
+  rate_limited:'عمليات كثيرة لهذا المورد خلال ساعة. انتظر ثم أعد المحاولة.',
+  update_failed:'تعذّر تغيير الإيميل. لم يتغير شيء.',
+  link_failed:'تعذّر إنشاء الرابط. لم يُرسل شيء.',
+  send_failed:'تعذّر إرسال الرسالة. أعد المحاولة بعد قليل.',
+  audit_failed:'تعذّر تسجيل العملية في سجل التدقيق، فلم تُنفَّذ.',
+  network:'تعذّر الاتصال بالخادم.'
+};
+async function supAcct(supplierId,action,extra){
+  const {data:ss}=await sb.auth.getSession();
+  const token=ss&&ss.session&&ss.session.access_token;
+  if(!token)return {ok:false,error:'unauthorized'};
+  try{
+    const res=await fetch(SUP_ACCT_FN,{method:'POST',
+      headers:{'Content-Type':'application/json',apikey:SUPABASE_ANON_KEY,Authorization:'Bearer '+token},
+      body:JSON.stringify({action,supplier_id:supplierId,...(extra||{})})});
+    const d=await res.json().catch(()=>({}));
+    return (res.ok&&d.ok)?d:{ok:false,error:d.error||'server_error'};
+  }catch(e){return {ok:false,error:'network'};}
+}
+const supAcctErr=c=>SUP_ACCT_ERR[c]||'تعذّرت العملية. حاول مرة أخرى.';
+async function loadSupplierAccount(id){
+  const box=document.getElementById('s_acctEmail');box.textContent='...';
+  const r=await supAcct(id,'info');
+  if(s_id.value!==id)return;   // أُغلقت النافذة أو فُتح مورد آخر
+  if(r.ok){box.textContent=r.email;box.dataset.email=r.email;}
+  else{box.textContent=supAcctErr(r.error);delete box.dataset.email;}
+}
+async function changeSupplierEmail(){
+  if(ROLE!=='admin')return;
+  const id=s_id.value,box=document.getElementById('s_acctEmail'),msg=document.getElementById('s_emailMsg'),btn=document.getElementById('s_btnEmail');
+  const e1=s_newEmail.value.trim().toLowerCase(),e2=s_newEmail2.value.trim().toLowerCase();
+  msg.style.color='#b23b34';
+  const cur=box.dataset.email;
+  if(!cur){msg.textContent='انتظر تحميل الإيميل الحالي أو أعد فتح النافذة.';return;}
+  if(!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(e1)){msg.textContent='اكتب إيميلاً صحيحاً.';return;}
+  if(e1!==e2){msg.textContent='الإيميلان غير متطابقين.';return;}
+  if(e1===cur.toLowerCase()){msg.textContent='هذا هو إيميل الدخول الحالي.';return;}
+  if(!confirm('تغيير إيميل دخول المورد؟\n\nمن: '+cur+'\nإلى: '+e1+'\n\nسيخرج المورد من كل أجهزته ويدخل بالإيميل الجديد. كلمة مروره ورمز التحقق كما هما. تُسجَّل العملية في سجل التدقيق.'))return;
+  btn.disabled=true;msg.style.color='';msg.textContent='جارٍ التغيير...';
+  const r=await supAcct(id,'change_email',{new_email:e1,confirm_email:e2});
+  btn.disabled=false;
+  if(s_id.value!==id)return;
+  if(!r.ok){msg.style.color='#b23b34';msg.textContent=supAcctErr(r.error);return;}
+  box.textContent=r.email;box.dataset.email=r.email;s_newEmail.value='';s_newEmail2.value='';
+  const w=r.warnings||[];
+  if(w.includes('sessions_not_ended')){msg.style.color='#b45309';msg.textContent='تم تغيير الإيميل، لكن تعذّر إنهاء جلسات المورد القديمة. أنهِها من Supabase (Authentication ثم Users).';}
+  else if(w.includes('profile_email_not_synced')){msg.style.color='#b45309';msg.textContent='تم تغيير الإيميل وأُنهيت الجلسات، لكن قائمة المستخدمين قد تعرض الإيميل القديم.';}
+  else{msg.style.color='#2a6b3a';msg.textContent='تم تغيير الإيميل وإنهاء جلسات المورد القديمة ('+(r.sessions_ended||0)+').';}
+  toast('تم تغيير إيميل الدخول');
+}
+async function sendSupplierRecovery(){
+  if(ROLE!=='admin')return;
+  const id=s_id.value,box=document.getElementById('s_acctEmail'),msg=document.getElementById('s_recMsg'),btn=document.getElementById('s_btnRecover');
+  const cur=box.dataset.email;msg.style.color='#b23b34';
+  if(!cur){msg.textContent='انتظر تحميل الإيميل الحالي أو أعد فتح النافذة.';return;}
+  if(!confirm('إرسال رابط استعادة كلمة المرور إلى إيميل المورد؟\n\n'+cur+'\n\nيصل الرابط إلى المورد فقط، وتبقى كلمة مروره الحالية تعمل حتى يعيّن واحدة جديدة.'))return;
+  btn.disabled=true;msg.style.color='';msg.textContent='جارٍ الإرسال...';
+  const r=await supAcct(id,'send_recovery');
+  btn.disabled=false;
+  if(s_id.value!==id)return;
+  if(!r.ok){msg.style.color='#b23b34';msg.textContent=supAcctErr(r.error);return;}
+  msg.style.color='#2a6b3a';msg.textContent='أُرسل الرابط إلى '+r.sent_to+'. إن لم يصل خلال دقائق يفحص المورد مجلد الرسائل غير المرغوبة.';
+  toast('أُرسل رابط الاستعادة');
 }
 /* G4: مورد له أسطر طلبات أو تكاليف أصناف لا يُحذف (القاعدة ترفض). نعرض الإيقاف بدلاً من الحذف.
    "موقوف" هي حالة الاتفاق، فيبقى المورد في السجل وتبقى الطلبات القديمة مربوطة به. */
