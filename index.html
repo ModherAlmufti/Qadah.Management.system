@@ -341,13 +341,20 @@
 <!-- USERS MANAGEMENT (المدير فقط) -->
 <section id="tab-users" class="hidden">
   <div style="padding:16px 24px 6px"><h2 style="font-size:20px;color:var(--accent)">إدارة الموظفين والأدوار</h2>
-    <p style="color:var(--ink-soft);font-size:14px">هنا الموظفون فقط، الزبائن لا يظهرون في هذه القائمة. أنشئ الحساب أولاً من Authentication ثم أضفه هنا. لتحويل شخص إلى مورد، استخدم صندوق ربط الحساب في قسم الموردون.</p></div>
+    <p style="color:var(--ink-soft);font-size:14px">هنا الموظفون فقط، الزبائن لا يظهرون في هذه القائمة. أنشئ الحساب من هنا ويصله رابط تعيين كلمة المرور على إيميله. لتحويل شخص إلى مورد، استخدم قسم الموردون.</p></div>
   <div class="toolbar">
     <div class="search"><input id="usrSearch" type="text" placeholder="ابحث بالبريد..." oninput="renderUsers()"></div>
     <button class="btn btn-ghost" onclick="fetchUsers().then(renderUsers)">↻ تحديث</button>
   </div>
+  <div class="toolbar" style="gap:8px;flex-wrap:wrap" id="stfNewRow">
+    <input id="stfNewEmail" type="email" dir="ltr" autocomplete="off" placeholder="بريد الموظف الجديد" style="min-width:220px">
+    <input id="stfNewEmail2" type="email" dir="ltr" autocomplete="off" placeholder="أعد كتابة البريد للتأكيد" style="min-width:220px">
+    <select id="stfNewRole"><option value="viewer">مشاهدة</option><option value="editor">مسؤول أسعار</option></select>
+    <button class="btn btn-primary" id="stfNewBtn" onclick="createStaffAccount()">+ إنشاء حساب موظف</button>
+    <span class="hint" id="stfNewMsg" style="font-weight:700"></span>
+  </div>
   <div class="toolbar" style="gap:8px;flex-wrap:wrap">
-    <input id="stfEmail" type="email" dir="ltr" placeholder="بريد الموظف (الحساب موجود في Authentication)" style="min-width:260px">
+    <input id="stfEmail" type="email" dir="ltr" placeholder="أو أضف حساباً موجوداً أصلاً (في Authentication)" style="min-width:260px">
     <select id="stfRole"><option value="viewer">مشاهدة</option><option value="editor">مسؤول أسعار</option><option value="admin">مدير</option></select>
     <button class="btn btn-primary" onclick="addStaff()">+ إضافة موظف</button>
   </div>
@@ -511,7 +518,9 @@
     <div class="cost-box" id="s_linkBox">
       <div class="tagline">👤 ربط حساب دخول للمورد</div>
       <div class="field"><label>بريد حساب المورد</label><input id="s_owner" class="en" placeholder="supplier@email.com">
-        <div class="hint">أنشئ الحساب أولاً من Supabase ← Authentication، ثم اكتب بريده هنا ليدخل ويرى بياناته فقط. اتركه فارغاً إن لم ترد ربط حساب.</div>
+        <input id="s_owner2" class="en" type="email" autocomplete="off" placeholder="أعد كتابة البريد للتأكيد (عند إنشاء حساب جديد فقط)" style="margin-top:6px">
+        <button type="button" class="btn btn-ghost" id="s_btnCreate" style="margin-top:8px" onclick="createSupplierLogin()">إنشاء حساب دخول جديد وإرسال رابط التفعيل</button>
+        <div class="hint">لا حاجة لـ Supabase. يصل المورد رابط على إيميله ليعيّن كلمة مروره بنفسه، وأنت لا تراها. بعد الإنشاء اضغط «حفظ» لربط الحساب بالمورد. إن كان للمورد حساب موجود أصلاً اكتب بريده فقط واضغط «حفظ». اتركه فارغاً إن لم ترد ربط حساب.</div>
         <div class="hint" id="s_ownerState" style="font-weight:700"></div></div>
     </div>
     <div class="cost-box hidden" id="s_acctBox">
@@ -530,6 +539,27 @@
     </div>
   </div>
   <div class="modal-foot"><button class="btn btn-primary" onclick="saveSupplier()">حفظ</button><button class="btn btn-ghost" onclick="close_('supModal')">إلغاء</button></div>
+</div></div>
+
+<!-- حساب دخول موظف (مدير فقط): تغيير الإيميل أو رابط كلمة المرور -->
+<div class="overlay" id="usrAcctModal"><div class="modal" style="max-width:460px">
+  <div class="modal-head"><h2>حساب الدخول</h2><button class="x" onclick="close_('usrAcctModal')">&times;</button></div>
+  <div class="modal-body">
+    <input type="hidden" id="u_id">
+    <div class="field"><label>الدور</label><div id="u_role" style="font-weight:700"></div></div>
+    <div class="field"><label>إيميل الدخول الحالي</label><div id="u_email" class="en" style="font-weight:700">...</div></div>
+    <div class="field"><label>تغيير إيميل الدخول</label>
+      <input id="u_newEmail" class="en" type="email" autocomplete="off" placeholder="new@email.com">
+      <input id="u_newEmail2" class="en" type="email" autocomplete="off" placeholder="أعد كتابة الإيميل الجديد للتأكيد" style="margin-top:6px">
+      <button type="button" class="btn btn-ghost" id="u_btnEmail" style="margin-top:8px" onclick="changeUserEmail()">تغيير إيميل الدخول</button>
+      <div class="hint">بعد التغيير يخرج الشخص من كل أجهزته ويدخل بالإيميل الجديد. كلمة مروره ورمز التحقق كما هما.</div>
+      <div class="hint" id="u_emailMsg" style="font-weight:700"></div></div>
+    <div class="field"><label>كلمة المرور</label>
+      <button type="button" class="btn btn-ghost" id="u_btnRecover" onclick="sendUserRecovery()">إرسال رابط استعادة كلمة المرور</button>
+      <div class="hint">يصل الرابط إلى إيميله فقط. أنت لا تكتب كلمة المرور ولا تراها.</div>
+      <div class="hint" id="u_recMsg" style="font-weight:700"></div></div>
+  </div>
+  <div class="modal-foot"><button class="btn btn-ghost" onclick="close_('usrAcctModal')">إغلاق</button></div>
 </div></div>
 
 <!-- DRIVER MODAL -->
@@ -1398,7 +1428,7 @@ function renderUsers(){
   if(!list.length){box.innerHTML='<div class="empty">لا موظفين.</div>';return;}
   const adminCount=users.filter(u=>u.role==='admin').length;
   box.innerHTML=`<table class="data"><thead><tr>
-    <th>البريد</th><th>الدور الحالي</th><th>تغيير الدور</th></tr></thead><tbody>
+    <th>البريد</th><th>الدور الحالي</th><th>تغيير الدور</th><th>حساب الدخول</th></tr></thead><tbody>
     ${list.map(u=>{
       const isMe=u.id===USERID;
       const isSup=u.role==='supplier';
@@ -1410,7 +1440,10 @@ function renderUsers(){
         <td>${isSup
           ? '<span style="color:var(--ink-soft);font-size:13px">يُدار من قسم الموردون</span>'
           : `<select onchange="changeRole('${idq(u.id)}',this.value,${isMe?'true':'false'},${Number(adminCount)||0})" ${(isMe&&adminCount<2)?'disabled title="آخر مدير"':''}>${supOpt}${opts}</select>`}
-        </td></tr>`;
+        </td>
+        <td>${(u.role==='admin'||isMe)
+          ? '<span style="color:var(--ink-soft);font-size:13px">حسابات المدراء لا تُدار من هنا</span>'
+          : `<button class="btn btn-ghost" onclick="openUserAcct('${idq(u.id)}')">إيميل الدخول / كلمة المرور</button>`}</td></tr>`;
     }).join('')}
     </tbody></table>`;
 }
@@ -2075,6 +2108,7 @@ async function moveRank(z,supId,dir){
 }
 function openSupplier(id){
   document.getElementById('s_ownerState').textContent='';
+  document.getElementById('s_btnCreate').disabled=false;
   document.getElementById('s_linkBox').classList.toggle('hidden',ROLE!=='admin');
   document.getElementById('s_extraField').classList.toggle('hidden',ROLE!=='admin');
   document.getElementById('s_acctBox').classList.add('hidden');
@@ -2087,11 +2121,11 @@ function openSupplier(id){
   if(id){const s=suppliers.find(x=>x.id===id);document.getElementById('supTitle').textContent='تعديل مورد';
     s_id.value=s.id;s_name.value=s.name;s_address.value=s.address||'';s_commission.value=s.commission_pct??'';
     s_person.value=s.contact_person||'';s_phone.value=s.contact_phone||'';s_status.value=s.agreement_status||'';s_note.value=s.notes||'';
-    s_owner.value=s._owner_email||'';s_owner.dataset.current=s.owner_id||'';s_extra.value=s.extra_contact_phones||'';
+    s_owner.value=s._owner_email||'';s_owner2.value='';s_owner.dataset.current=s.owner_id||'';s_extra.value=s.extra_contact_phones||'';
     if(ROLE==='admin'&&s.owner_id){document.getElementById('s_acctBox').classList.remove('hidden');loadSupplierAccount(s.id);}
     if(s.owner_id&&!s._owner_email)document.getElementById('s_ownerState').textContent='هذا المورد مرتبط بحساب.';
   }else{document.getElementById('supTitle').textContent='إضافة مورد';
-    ['s_id','s_name','s_address','s_commission','s_person','s_phone','s_extra','s_note','s_owner'].forEach(k=>document.getElementById(k).value='');s_status.value='';s_owner.dataset.current='';}
+    ['s_id','s_name','s_address','s_commission','s_person','s_phone','s_extra','s_note','s_owner','s_owner2'].forEach(k=>document.getElementById(k).value='');s_status.value='';s_owner.dataset.current='';}
   document.getElementById('supModal').classList.add('show');
 }
 async function saveSupplier(){
@@ -2139,7 +2173,7 @@ function cleanExtraPhones(raw){
 }
 
 /* حساب دخول المورد (مدير فقط). Edge Function: admin-supplier-account (تتحقق من المدير وجلسة aal2).
-   ثلاث عمليات منفصلة: info (قراءة الإيميل)، change_email، send_recovery. المدير لا يكتب كلمة مرور ولا يراها. */
+   عمليات منفصلة: info (قراءة الإيميل)، change_email، send_recovery، create_account. الهدف مورد (supplier_id) أو مستخدم (user_id، غير مدير). المدير لا يكتب كلمة مرور ولا يراها. */
 const SUP_ACCT_FN=SUPABASE_URL+'/functions/v1/admin-supplier-account';
 const SUP_ACCT_ERR={
   unauthorized:'انتهت الجلسة. سجّل الدخول من جديد.',
@@ -2152,21 +2186,27 @@ const SUP_ACCT_ERR={
   confirm_mismatch:'الإيميلان غير متطابقين.',
   same_email:'هذا هو إيميل الدخول الحالي.',
   email_taken:'هذا الإيميل مستخدم لحساب آخر.',
-  rate_limited:'عمليات كثيرة لهذا المورد خلال ساعة. انتظر ثم أعد المحاولة.',
+  rate_limited:'عمليات كثيرة خلال ساعة. انتظر ثم أعد المحاولة.',
   update_failed:'تعذّر تغيير الإيميل. لم يتغير شيء.',
   link_failed:'تعذّر إنشاء الرابط. لم يُرسل شيء.',
   send_failed:'تعذّر إرسال الرسالة. أعد المحاولة بعد قليل.',
   audit_failed:'تعذّر تسجيل العملية في سجل التدقيق، فلم تُنفَّذ.',
+  admin_account_not_allowed:'حسابات المدراء لا تُدار من هنا.',
+  role_not_supported:'دور هذا الحساب غير مدعوم لهذه العملية.',
+  user_not_found:'المستخدم غير موجود.',
+  create_failed:'تعذّر إنشاء الحساب. لم يتغير شيء.',
   network:'تعذّر الاتصال بالخادم.'
 };
-async function supAcct(supplierId,action,extra){
+async function supAcct(supplierId,action,extra){return acctCall({action,supplier_id:supplierId,...(extra||{})});}
+async function userAcct(userId,action,extra){return acctCall({action,user_id:userId,...(extra||{})});}
+async function acctCall(body){
   const {data:ss}=await sb.auth.getSession();
   const token=ss&&ss.session&&ss.session.access_token;
   if(!token)return {ok:false,error:'unauthorized'};
   try{
     const res=await fetch(SUP_ACCT_FN,{method:'POST',
       headers:{'Content-Type':'application/json',apikey:SUPABASE_ANON_KEY,Authorization:'Bearer '+token},
-      body:JSON.stringify({action,supplier_id:supplierId,...(extra||{})})});
+      body:JSON.stringify(body)});
     const d=await res.json().catch(()=>({}));
     return (res.ok&&d.ok)?d:{ok:false,error:d.error||'server_error'};
   }catch(e){return {ok:false,error:'network'};}
@@ -2214,6 +2254,108 @@ async function sendSupplierRecovery(){
   if(s_id.value!==id)return;
   if(!r.ok){msg.style.color='#b23b34';msg.textContent=supAcctErr(r.error);return;}
   msg.style.color='#2a6b3a';msg.textContent='أُرسل الرابط إلى '+r.sent_to+'. إن لم يصل خلال دقائق يفحص المورد مجلد الرسائل غير المرغوبة.';
+  toast('أُرسل رابط الاستعادة');
+}
+/* إنشاء حساب دخول جديد (مدير فقط): الدالة تنشئ الحساب بلا كلمة مرور وتُرسل رابط التفعيل، ثم add_staff يعطيه الدور. */
+const MAIL_RE=/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+async function makeLogin(email,email2,role){
+  const r=await acctCall({action:'create_account',email,confirm_email:email2});
+  if(!r.ok)return {err:r.error==='email_taken'?'email_taken':r.error};
+  const {data:uid,error}=await sb.rpc('add_staff',{p_email:email,p_role:role});
+  const warn=r.warnings||[];
+  if(error||!uid)return {created:true,roleFailed:true,warn};
+  return {created:true,uid,warn};
+}
+async function createSupplierLogin(){
+  if(ROLE!=='admin')return;
+  const st=document.getElementById('s_ownerState'),btn=document.getElementById('s_btnCreate');
+  const e1=s_owner.value.trim().toLowerCase(),e2=s_owner2.value.trim().toLowerCase();
+  st.style.color='#b23b34';
+  if(!MAIL_RE.test(e1)){st.textContent='اكتب إيميل المورد الصحيح.';return;}
+  if(e1!==e2){st.textContent='الإيميلان غير متطابقين. أعد كتابته في الحقل الثاني.';return;}
+  if(!confirm('إنشاء حساب دخول جديد للمورد؟\n\n'+e1+'\n\nيصله رابط على هذا الإيميل ليعيّن كلمة مروره بنفسه. تُسجَّل العملية في سجل التدقيق.'))return;
+  btn.disabled=true;st.style.color='';st.textContent='جارٍ الإنشاء...';
+  const r=await makeLogin(e1,e2,'supplier');
+  btn.disabled=false;
+  if(r.err){st.style.color='#b23b34';st.textContent=r.err==='email_taken'?'يوجد حساب بهذا الإيميل. اضغط «حفظ» لربطه بالمورد، أو استخدم إيميلاً آخر.':supAcctErr(r.err);return;}
+  s_owner2.value='';
+  if(r.roleFailed){st.style.color='#b45309';st.textContent='أُنشئ الحساب لكن تعذّر إعطاؤه دور مورد. اضغط «حفظ» لإعادة المحاولة.';return;}
+  st.style.color=r.warn.includes('mail_not_sent')?'#b45309':'#2a6b3a';
+  st.textContent=r.warn.includes('mail_not_sent')
+    ?'أُنشئ الحساب لكن تعذّر إرسال الرسالة. اضغط «حفظ» ثم أرسل رابط الاستعادة من نافذة المورد.'
+    :'أُنشئ الحساب وأُرسل رابط التفعيل. اضغط «حفظ» لربطه بالمورد.';
+  toast('أُنشئ حساب المورد');
+}
+async function createStaffAccount(){
+  if(ROLE!=='admin')return;
+  const msg=document.getElementById('stfNewMsg'),btn=document.getElementById('stfNewBtn');
+  const e1=stfNewEmail.value.trim().toLowerCase(),e2=stfNewEmail2.value.trim().toLowerCase(),role=stfNewRole.value;
+  msg.style.color='#b23b34';
+  if(!MAIL_RE.test(e1)){msg.textContent='اكتب إيميلاً صحيحاً.';return;}
+  if(e1!==e2){msg.textContent='الإيميلان غير متطابقين.';return;}
+  if(!confirm('إنشاء حساب جديد؟\n\n'+e1+'\nالدور: '+ROLE_AR[role]+'\n\nيصله رابط على هذا الإيميل ليعيّن كلمة مروره بنفسه. تُسجَّل العملية في سجل التدقيق.'))return;
+  btn.disabled=true;msg.style.color='';msg.textContent='جارٍ الإنشاء...';
+  const r=await makeLogin(e1,e2,role);
+  btn.disabled=false;
+  if(r.err){msg.style.color='#b23b34';msg.textContent=r.err==='email_taken'?'يوجد حساب بهذا الإيميل. استخدم خانة «أضف حساباً موجوداً» أدناه.':supAcctErr(r.err);return;}
+  stfNewEmail.value='';stfNewEmail2.value='';
+  await fetchUsers();renderUsers();
+  if(r.roleFailed){msg.style.color='#b45309';msg.textContent='أُنشئ الحساب لكن تعذّر إعطاؤه الدور. أضفه من الخانة أدناه.';return;}
+  msg.style.color=r.warn.includes('mail_not_sent')?'#b45309':'#2a6b3a';
+  msg.textContent=r.warn.includes('mail_not_sent')?'أُنشئ الحساب لكن تعذّر إرسال الرسالة. افتح «إيميل الدخول / كلمة المرور» وأرسل الرابط.':'أُنشئ الحساب وأُرسل رابط التفعيل.';
+  toast('أُنشئ الحساب');
+}
+
+/* حساب دخول موظف من تبويب المستخدمين (مدير فقط، لا مدراء). */
+function openUserAcct(id){
+  if(ROLE!=='admin')return;
+  const u=users.find(x=>x.id===id); if(!u||u.role==='admin'||id===USERID)return;
+  u_id.value=id;u_role.textContent=ROLE_AR[u.role]||u.role;
+  ['u_newEmail','u_newEmail2'].forEach(k=>document.getElementById(k).value='');
+  ['u_emailMsg','u_recMsg'].forEach(k=>{const e=document.getElementById(k);e.textContent='';e.style.color='';});
+  const box=document.getElementById('u_email');box.textContent='...';delete box.dataset.email;
+  document.getElementById('usrAcctModal').classList.add('show');
+  userAcct(id,'info').then(r=>{
+    if(u_id.value!==id)return;
+    if(r.ok){box.textContent=r.email;box.dataset.email=r.email;}else box.textContent=supAcctErr(r.error);
+  });
+}
+async function changeUserEmail(){
+  if(ROLE!=='admin')return;
+  const id=u_id.value,box=document.getElementById('u_email'),msg=document.getElementById('u_emailMsg'),btn=document.getElementById('u_btnEmail');
+  const e1=u_newEmail.value.trim().toLowerCase(),e2=u_newEmail2.value.trim().toLowerCase();
+  msg.style.color='#b23b34';
+  const cur=box.dataset.email;
+  if(!cur){msg.textContent='انتظر تحميل الإيميل الحالي أو أعد فتح النافذة.';return;}
+  if(!MAIL_RE.test(e1)){msg.textContent='اكتب إيميلاً صحيحاً.';return;}
+  if(e1!==e2){msg.textContent='الإيميلان غير متطابقين.';return;}
+  if(e1===cur.toLowerCase()){msg.textContent='هذا هو إيميل الدخول الحالي.';return;}
+  if(!confirm('تغيير إيميل الدخول؟\n\nمن: '+cur+'\nإلى: '+e1+'\n\nسيخرج من كل أجهزته ويدخل بالإيميل الجديد. كلمة مروره ورمز التحقق كما هما. تُسجَّل العملية في سجل التدقيق.'))return;
+  btn.disabled=true;msg.style.color='';msg.textContent='جارٍ التغيير...';
+  const r=await userAcct(id,'change_email',{new_email:e1,confirm_email:e2});
+  btn.disabled=false;
+  if(u_id.value!==id)return;
+  if(!r.ok){msg.style.color='#b23b34';msg.textContent=supAcctErr(r.error);return;}
+  box.textContent=r.email;box.dataset.email=r.email;u_newEmail.value='';u_newEmail2.value='';
+  const w=r.warnings||[];
+  if(w.includes('sessions_not_ended')){msg.style.color='#b45309';msg.textContent='تم تغيير الإيميل، لكن تعذّر إنهاء جلساته القديمة. أنهِها من Supabase (Authentication ثم Users).';}
+  else if(w.includes('profile_email_not_synced')){msg.style.color='#b45309';msg.textContent='تم تغيير الإيميل وأُنهيت الجلسات، لكن القائمة قد تعرض الإيميل القديم.';}
+  else{msg.style.color='#2a6b3a';msg.textContent='تم تغيير الإيميل وإنهاء الجلسات القديمة ('+(r.sessions_ended||0)+').';}
+  await fetchUsers();renderUsers();
+  toast('تم تغيير إيميل الدخول');
+}
+async function sendUserRecovery(){
+  if(ROLE!=='admin')return;
+  const id=u_id.value,box=document.getElementById('u_email'),msg=document.getElementById('u_recMsg'),btn=document.getElementById('u_btnRecover');
+  const cur=box.dataset.email;msg.style.color='#b23b34';
+  if(!cur){msg.textContent='انتظر تحميل الإيميل الحالي أو أعد فتح النافذة.';return;}
+  if(!confirm('إرسال رابط استعادة كلمة المرور؟\n\n'+cur+'\n\nيصل الرابط إلى صاحب الحساب فقط، وتبقى كلمة مروره الحالية تعمل حتى يعيّن واحدة جديدة.'))return;
+  btn.disabled=true;msg.style.color='';msg.textContent='جارٍ الإرسال...';
+  const r=await userAcct(id,'send_recovery');
+  btn.disabled=false;
+  if(u_id.value!==id)return;
+  if(!r.ok){msg.style.color='#b23b34';msg.textContent=supAcctErr(r.error);return;}
+  msg.style.color='#2a6b3a';msg.textContent='أُرسل الرابط إلى '+r.sent_to+'. إن لم يصل خلال دقائق يفحص مجلد الرسائل غير المرغوبة.';
   toast('أُرسل رابط الاستعادة');
 }
 /* G4: مورد له أسطر طلبات أو تكاليف أصناف لا يُحذف (القاعدة ترفض). نعرض الإيقاف بدلاً من الحذف.
