@@ -581,7 +581,7 @@
     <div class="field"><label>تأكيد كلمة المرور</label><input id="rs_pass2" type="password" autocomplete="new-password" onkeydown="if(event.key==='Enter')saveNewPassword()"></div>
     <div class="login-msg err" id="rs_msg"></div>
   </div>
-  <div class="modal-foot"><button class="btn btn-primary" id="rs_btn" onclick="saveNewPassword()">حفظ كلمة المرور</button></div>
+  <div class="modal-foot"><button class="btn btn-primary" id="rs_btn" onclick="saveNewPassword()">حفظ كلمة المرور</button><button class="btn btn-ghost" id="rs_cancel" onclick="cancelReset()">إلغاء</button></div>
 </div></div>
 
 <div class="toast" id="toast"></div>
@@ -726,6 +726,12 @@ function showResetForm(){
   if(m.classList.contains('show'))return;
   m.classList.add('show');
   setTimeout(()=>document.getElementById('rs_pass').focus(),50);
+}
+/* إلغاء تعيين كلمة المرور: ننهي جلسة الاستعادة هذه فقط (local) ونعود لشاشة الدخول، فلا يدخل أحد بدون كلمة مرور جديدة */
+async function cancelReset(){
+  try{await sb.auth.signOut({scope:'local'});}catch(e){}
+  history.replaceState(null,'',location.pathname);
+  location.reload();
 }
 async function saveNewPassword(){
   const p1=document.getElementById('rs_pass').value, p2=document.getElementById('rs_pass2').value;

@@ -320,6 +320,7 @@
       <input id="newPass2" type="password" required autocomplete="new-password">
     </div>
     <button class="btn wide" id="resetBtn" type="submit">حفظ كلمة المرور</button>
+    <button class="link-btn" id="resetCancel" type="button">إلغاء</button>
   </form>
 </div>
 
@@ -933,6 +934,12 @@ function safeImgUrl(u){
 /* ============================================================
    PASSWORD RECOVERY
    ============================================================ */
+// cancel: end only this recovery session and go back to the login screen
+el("resetCancel").addEventListener("click", async ()=>{
+  try{ await sb.auth.signOut({ scope: "local" }); }catch(e){}
+  history.replaceState(null, "", location.pathname);
+  location.reload();
+});
 function showResetView(){
   stopPolling();
   ["loginView","denyView","appView"].forEach(id => el(id).classList.add("hidden"));
