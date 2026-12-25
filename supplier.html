@@ -636,7 +636,8 @@ function detailsHtml(orderId){
   if ('sender_name' in d || 'is_anonymous' in d){
     const sender = d.is_anonymous
       ? '<div class="row">مُرسِل مجهول — لا تُظهر اسمه على البطاقة</div>'
-      : '<div class="row"><b>'+esc(d.sender_name || '—')+'</b> · <span class="ph">'+ph(d.sender_phone)+'</span></div>';
+      : '<div class="row"><b>'+esc(d.sender_name || '—')+'</b> · <span class="ph">'+ph(d.sender_phone)+'</span></div>'+
+        (d.sender_email ? '<div class="row"><span class="ph">'+esc(d.sender_email)+'</span></div>' : '');
     blocks.push('<div class="blk"><h4>المرسِل</h4>'+sender+'</div>');
   }
 
