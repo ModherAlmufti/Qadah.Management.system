@@ -55,6 +55,7 @@
   .toolbar{display:flex;flex-wrap:wrap;gap:12px;align-items:center;padding:6px 24px 18px}
   .search{flex:1;min-width:200px;position:relative}
   .search input{width:100%;padding:12px 44px 12px 16px;border:1px solid var(--line);border-radius:12px;background:var(--surface);font-family:inherit;font-size:15px;color:var(--ink)}
+  .price-f{width:120px;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--surface);font-family:inherit;font-size:15px;color:var(--ink)}
   .search::before{content:"⌕";position:absolute;right:14px;top:50%;transform:translateY(-50%);font-size:20px;color:var(--ink-soft)}
   select,.btn{font-family:inherit;font-size:15px;border-radius:12px;cursor:pointer}
   select{padding:12px 16px;border:1px solid var(--line);background:var(--surface);color:var(--ink)}
@@ -236,7 +237,15 @@
 <section id="tab-catalog">
   <div class="stats" id="stats"></div>
   <div class="toolbar">
-    <div class="search"><input id="search" type="text" placeholder="ابحث باسم الصنف..." oninput="renderProducts()"></div>
+    <div class="search"><input id="search" type="text" placeholder="ابحث بالاسم أو الملاحظة..." oninput="renderProducts()"></div>
+    <input id="priceMin" class="price-f" type="text" inputmode="numeric" placeholder="السعر من" aria-label="السعر من" oninput="renderProducts()">
+    <input id="priceMax" class="price-f" type="text" inputmode="numeric" placeholder="السعر إلى" aria-label="السعر إلى" oninput="renderProducts()">
+    <select id="supFilter" class="hidden" onchange="renderProducts()" aria-label="المورد الأساسي"><option value="">كل الموردين</option></select>
+    <select id="missFilter" onchange="renderProducts()" aria-label="النواقص"><option value="">النواقص: الكل</option></select>
+    <select id="markFilter" onchange="renderProducts()" aria-label="المميز والشارة"><option value="">المميز والشارة: الكل</option><option value="featured">مميز ★</option>
+      <option value="best_seller">الأكثر طلباً</option><option value="new">جديد</option><option value="premium">بريميوم</option><option value="__none">بلا تمييز أو شارة</option></select>
+    <select id="recFilter" onchange="renderProducts()" aria-label="لمن"><option value="">لمن: الكل</option></select>
+    <button class="btn btn-ghost hidden" id="btnStopResults" onclick="stopResults()"></button>
     <select id="catFilter" onchange="renderProducts()"></select>
     <select id="occFilter" onchange="renderProducts()"></select>
     <select id="stFilter" onchange="renderProducts()">
@@ -1471,24 +1480,56 @@ async function changeRole(id,newRole,isMe,adminCount){
 }
 
 /* CATALOG */
+// توحيد النص للبحث: الهمزات والتاء المربوطة والألف المقصورة والتشكيل والأرقام العربية
+const toLatinDigits=v=>String(v||'').replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d));
+const searchNorm=v=>toLatinDigits(v).toLowerCase().replace(/[\u064B-\u065F\u0670\u0640]/g,'').replace(/[أإآ]/g,'ا').replace(/ى/g,'ي').replace(/ة/g,'ه').trim();
+const priceBound=id=>{const d=toLatinDigits(document.getElementById(id).value).replace(/[^0-9]/g,'');return d===''?null:Number(d);};
+let shownList=[];
+function setOptions(sel,html){const cur=sel.value;if(sel._html!==html){sel.innerHTML=html;sel._html=html;sel.value=[...sel.options].some(o=>o.value===cur)?cur:'';}}
+function fillExtraFilters(){
+  const opt=(v,t)=>`<option value="${idq(v)}">${esc(t)}</option>`, sup=document.getElementById('supFilter');
+  sup.classList.toggle('hidden',!can.seeCost());
+  setOptions(sup,opt('','كل الموردين')+opt('__none','بدون مورد أساسي')+suppliers.map(s=>opt(s.id,'المورد: '+s.name)).join(''));
+  setOptions(document.getElementById('missFilter'),opt('','النواقص: الكل')
+    +(can.seeCost()?(psReady?opt('sup2','بدون مورد ثانٍ'):'')+opt('cost','بدون تكلفة'):'')+opt('note','بدون ملاحظة')+opt('image','بدون صورة'));
+  setOptions(document.getElementById('recFilter'),opt('','لمن: الكل')+opt('__none','بدون تحديد')+recipients.map(r=>opt(r.id,'لمن: '+r.name_ar)).join(''));
+}
+const mainSup=p=>(costMap[p.id]||{}).supplier_id||'';
+const hasSecondSup=p=>(psMap[p.id]||[]).some(x=>x.supplier_id!==mainSup(p)&&x.is_active!==false);
+const missing={sup2:p=>!hasSecondSup(p),cost:p=>!(Number((costMap[p.id]||{}).supplier_price)>0),
+  note:p=>!String(p.note||'').trim(),image:p=>!p.image_url||p.image_url===PLACEHOLDER};
 function renderProducts(){
-  const q=document.getElementById('search').value.trim().toLowerCase();
+  const q=searchNorm(document.getElementById('search').value);
+  const min=priceBound('priceMin'), max=priceBound('priceMax');
+  fillExtraFilters();
+  const val=id=>document.getElementById(id).value;
+  const sf=can.seeCost()?val('supFilter'):'', mf=val('missFilter'), kf=val('markFilter'), rf=val('recFilter');
   const cf=document.getElementById('catFilter').value, sort=document.getElementById('sortBy').value;
   const of=document.getElementById('occFilter').value;
-  let list=products.filter(p=>{const okQ=!q||(p.name_ar||'').toLowerCase().includes(q)||(p.name_en||'').toLowerCase().includes(q);
+  let list=products.filter(p=>{const okQ=!q||[p.name_ar,p.name_en,p.note,p.note_en].some(t=>searchNorm(t).includes(q));
+    const okP=(min===null||Number(p.price)>=min)&&(max===null||Number(p.price)<=max);
     const ids=p.occasion_ids||[];
     const okO=!of||(of==='__none'?ids.length===0:ids.includes(of));
     const st=document.getElementById('stFilter').value, off=isOff(p);
     const okS=st==='all'||(st==='off'?off:!off);
     const colf=document.getElementById('colorFilter').value, cids=window.QadahDisplay?QadahDisplay.colorIds(p.id):[];
     const okC=!colf||(colf==='__none'?cids.length===0:cids.includes(colf));
-    return okQ&&(!cf||p.category===cf)&&okO&&okS&&okC;});
+    const rids=p.recipient_ids||[];
+    const okSup=!sf||(sf==='__none'?!mainSup(p):mainSup(p)===sf);
+    const okMiss=!mf||missing[mf](p);
+    const okMark=!kf||(kf==='featured'?!!p.featured:kf==='__none'?!p.featured&&!p.badge:p.badge===kf);
+    const okRec=!rf||(rf==='__none'?rids.length===0:rids.includes(rf));
+    return okQ&&okP&&(!cf||p.category===cf)&&okO&&okS&&okC&&okSup&&okMiss&&okMark&&okRec;});
   if(sort==='display'&&window.QadahDisplay)list.sort((a,b)=>QadahDisplay.sortKey(a)-QadahDisplay.sortKey(b)||(a.code||0)-(b.code||0));
   else if(sort==='price-asc')list.sort((a,b)=>a.price-b.price);
   else if(sort==='price-desc')list.sort((a,b)=>b.price-a.price);
   else if(sort==='name')list.sort((a,b)=>(a.name_ar||'').localeCompare(b.name_ar||'','ar'));
   else list.sort((a,b)=>(a.code||0)-(b.code||0));
   const emptyMsg=document.getElementById('stFilter').value==='off'?'لا توجد أصناف موقوفة.':'لا توجد أصناف مطابقة.';
+  shownList=list;
+  const toStop=list.filter(p=>!isOff(p)).length, btn=document.getElementById('btnStopResults');
+  btn.classList.toggle('hidden',!(can.editAll()&&(q||min!==null||max!==null||sf)&&toStop));
+  btn.textContent=`⏸ إيقاف نتائج البحث (${toStop})`;
   document.getElementById('grid').innerHTML=list.length?list.map(cardHTML).join(''):`<div class="empty">${emptyMsg}</div>`;
   renderStats();
 }
@@ -1502,11 +1543,29 @@ async function reactivateProduct(id){
   if(error){toast('تعذّر التفعيل: '+error.message);return;}
   await fetchProducts();renderProducts();toast('تم تفعيل الصنف');
 }
+async function stopProduct(id){
+  if(!can.editAll())return;
+  const p=products.find(x=>x.id===id); if(!p)return;
+  if(!confirm(`إيقاف "${p.name_ar}"؟ لن يظهر للعملاء.`))return;
+  await archiveProduct(p);
+}
+async function stopResults(){
+  if(!can.editAll())return;
+  const list=shownList.filter(p=>!isOff(p)); if(!list.length)return;
+  const names=list.map(p=>`• ${p.code??''} ${p.name_ar}`).join('\n');
+  if(!confirm(`إيقاف ${list.length} صنف؟ لن تظهر للعملاء.\n\n${names}`))return;
+  const {data,error}=await sb.from('products').update({product_status:'متوقف',featured:false}).in('id',list.map(p=>p.id)).select('id');
+  if(error){toast('تعذّر الإيقاف: '+error.message);return;}
+  await fetchProducts();renderProducts();
+  const n=(data||[]).length;
+  toast(n===list.length?`تم إيقاف ${n} صنف`:`تم إيقاف ${n} من ${list.length} فقط، راجع القائمة`);
+}
 function cardHTML(p){
   const editBtn=can.editPrice()?`<button class="edit-b" onclick="openProduct('${idq(p.id)}')">تعديل</button>`:'';
   const delBtn=can.delete()?`<button class="del-b" onclick="removeProduct('${idq(p.id)}')">حذف</button>`:'';
   const reBtn=(isOff(p)&&can.editAll())?`<button class="edit-b" style="color:var(--green)" onclick="reactivateProduct('${idq(p.id)}')">إعادة تفعيل</button>`:'';
-  const actions=(editBtn||delBtn||reBtn)?`<div class="actions">${reBtn}${editBtn}${delBtn}</div>`:'';
+  const stopBtn=(!isOff(p)&&can.editAll())?`<button class="edit-b" onclick="stopProduct('${idq(p.id)}')">إيقاف</button>`:'';
+  const actions=(editBtn||delBtn||reBtn||stopBtn)?`<div class="actions">${reBtn}${stopBtn}${editBtn}${delBtn}</div>`:'';
   const starClick=can.editAll()?`onclick="toggleStar('${idq(p.id)}')"`:'style="cursor:default"';
   let costLine='';
   if(can.seeCost()&&costMap[p.id]&&costMap[p.id].supplier_price!=null){
