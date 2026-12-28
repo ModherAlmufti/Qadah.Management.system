@@ -131,6 +131,10 @@
   .items-table td{padding:9px 11px;border-top:1px solid var(--line);font-size:13px;vertical-align:middle}
   .items-table td.num{white-space:nowrap;font-weight:700}
   .items-table tfoot td{border-top:2px solid var(--line);font-weight:800;color:var(--accent);background:var(--rose-soft)}
+  /* جدول الأصناف العريض يتمرر وحده ولا يوسّع نافذة الطلب */
+  .items-wrap{overflow-x:auto;max-width:100%}
+  .items-table select{max-width:150px}
+  #ordModal .modal{max-width:760px;overflow-x:hidden}
   .items-empty{font-size:13px;color:var(--ink-soft);padding:10px 2px}
   @media(max-width:600px){.order-detail-grid{grid-template-columns:1fr}}
 
@@ -1343,7 +1347,7 @@ async function loadOrderItems(orderId){
   const itemsTotal=data.reduce((s,it)=>s+(it.line_total||0),0);
   const supName=id=>{const x=suppliers.find(v=>v.id===id);return x?x.name:'بلا مورد';};
   const canMove=withSup&&ROLE==='admin'&&covReady;
-  box.innerHTML=`<table class="items-table"><thead><tr>
+  box.innerHTML=`<div class="items-wrap"><table class="items-table"><thead><tr>
     <th>المنتج</th><th>الكمية</th><th>سعر الوحدة</th><th>مجموع السطر</th>${withSup?'<th>المورد</th><th>حالة المورد</th>':''}${canMove?'<th>تحويل</th>':''}</tr></thead><tbody>
     ${data.map(it=>`<tr>
       <td>${esc(it.product_name||'')}</td>
@@ -1355,7 +1359,7 @@ async function loadOrderItems(orderId){
       ${canMove?`<td><select id="tr_${idq(it.id)}" onchange="transferLine('${idq(it.id)}','${idq(orderId)}')">${transferOptions(it.supplier_id,curOrderZone)}</select></td>`:''}</tr>`).join('')}
     </tbody><tfoot><tr>
       <td colspan="3">مجموع الأصناف</td><td class="num">${fmt(itemsTotal)} د.ع</td>${withSup?'<td colspan="2"></td>':''}${canMove?'<td></td>':''}
-    </tr></tfoot></table>${canMove?'<div class="hint">⚠ = المورد لا يغطي جانب هذا الطلب. التحويل يعيد السطر إلى بانتظار المورد.</div>':''}`;
+    </tr></tfoot></table></div>${canMove?'<div class="hint">⚠ = المورد لا يغطي جانب هذا الطلب. التحويل يعيد السطر إلى بانتظار المورد.</div>':''}`;
 }
 
 function feeFieldHTML(o){
