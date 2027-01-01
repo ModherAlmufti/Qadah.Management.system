@@ -234,6 +234,7 @@
   <button class="tab hidden" id="tabPricingBtn" data-tab="pricing" onclick="switchTab('pricing')">💲 التسعير الجماعي</button>
   <button class="tab hidden" id="tabUsersBtn" data-tab="users" onclick="switchTab('users')">👥 المستخدمون</button>
   <button class="tab hidden" id="tabFinanceBtn" data-tab="finance" onclick="switchTab('finance')">💰 المالية</button>
+  <button class="tab hidden" id="tabCountriesBtn" data-tab="countries" onclick="switchTab('countries')">🌍 الدول</button>
   <a class="tab hidden" id="tabPaymentsBtn" href="payments.html" style="text-decoration:none;display:inline-block">💳 مدفوعات الموقع</a>
 </div>
 
@@ -377,6 +378,11 @@
 <!-- DELIVERY (فترات التوصيل، موعد الإغلاق، المناطق) — المحتوى يُبنى من delivery.js -->
 <section id="tab-delivery" class="hidden">
   <div id="delivery-root" style="padding:16px 24px 40px"></div>
+</section>
+
+<!-- COUNTRIES (المدير فقط) — المحتوى يُبنى من countries.js -->
+<section id="tab-countries" class="hidden">
+  <div id="countries-root" style="padding:16px 24px 40px"></div>
 </section>
 
 <!-- PRICING (المدير + مسؤول الأسعار) — المحتوى يُبنى من pricing.js -->
@@ -640,6 +646,7 @@
 <script src="pricing.js"></script>
 <script src="display.js"></script>
 <script src="categories.js"></script>
+<script src="countries.js"></script>
 <script src="imgedit.js"></script>
 <script>
 /* ============================================================
@@ -853,6 +860,7 @@ async function onSignedIn(){
   document.getElementById('supAdd').classList.toggle('hidden',!can.manageSup());
   document.getElementById('supImport').classList.toggle('hidden',!can.manageSup());
   document.getElementById('tabUsersBtn').classList.toggle('hidden',ROLE!=='admin');
+  document.getElementById('tabCountriesBtn').classList.toggle('hidden',!(ROLE==='admin'&&window.QadahCountries));
   document.getElementById('tabFinanceBtn').classList.toggle('hidden',ROLE!=='admin');
   document.getElementById('tabPaymentsBtn').classList.toggle('hidden',ROLE!=='admin');
   if(ROLE==='admin'&&window.QadahFinance)QadahFinance.mount(document.getElementById('finance-root'),sb);
@@ -1093,7 +1101,7 @@ async function fetchOrders(){const {data}=await sb.from('orders').select('*').or
 function switchTab(t){
   currentTab=t;
   document.querySelectorAll('.tab').forEach(b=>b.classList.toggle('active',b.dataset.tab===t));
-  ['catalog','occasions','orders','suppliers','drivers','users','finance','delivery','pricing'].forEach(x=>document.getElementById('tab-'+x).classList.toggle('hidden',x!==t));
+  ['catalog','occasions','orders','suppliers','drivers','users','finance','delivery','pricing','countries'].forEach(x=>document.getElementById('tab-'+x).classList.toggle('hidden',x!==t));
   if(t==='catalog')renderProducts();else if(t==='occasions')renderTags();else if(t==='orders')renderOrders();
   else if(t==='suppliers')renderSuppliers();
   else if(t==='drivers')renderDrivers();else if(t==='users')renderUsers();
@@ -1104,12 +1112,16 @@ function switchTab(t){
       onSaved:async()=>{await fetchProducts();if(can.seeCost())await fetchCosts();renderProducts();}});}
     else QadahPricing.refresh();
   }
+  else if(t==='countries'&&ROLE==='admin'&&window.QadahCountries){
+    if(!countriesMounted){countriesMounted=true;QadahCountries.mount(document.getElementById('countries-root'),sb);}
+    else QadahCountries.refresh();
+  }
   else if(t==='delivery'&&window.QadahDelivery){
     if(!deliveryMounted){deliveryMounted=true;QadahDelivery.mount(document.getElementById('delivery-root'),sb,{canEdit:ROLE==='admin'});}
     else QadahDelivery.refresh();
   }
 }
-let deliveryMounted=false, pricingMounted=false;
+let deliveryMounted=false, pricingMounted=false, countriesMounted=false;
 function renderAll(){renderProducts();renderTags();renderOrders();renderSuppliers();renderDrivers();if(ROLE==='admin')renderUsers();}
 
 /* ============================================================
